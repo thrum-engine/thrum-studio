@@ -1,0 +1,4 @@
+# Project-local Codex configuration for thrum-studio
+[mcp_servers.thrum]
+command = "./ws"
+args = ["mcp"]

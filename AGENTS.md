@@ -1,0 +1,99 @@
+# Thrum Studio — Agent Guide
+
+Read [VISION.md](VISION.md) first. `thrum-studio` is the unified, project-local studio workspace uniting the Thrum
+engine, the World Builder authoring toolchain, the verified PNW asset catalogue, and on-demand game checkouts in
+gitignored `projects/`.
+
+## Studio Topology
+
+| Path | Upstream Repository | Role |
+| --- | --- | --- |
+| `engine/` | [`thrum-engine/thrum`](https://github.com/thrum-engine/thrum) | Rust 2D/3D engine, `thrum` SDK, `engine/dev`, `thrum-cli` / `thrum mcp` (submodule, `branch = main`, `ignore = dirty`) |
+| `world-builder/` | [`thrum-engine/thrum-world-builder`](https://github.com/thrum-engine/thrum-world-builder) | `landscapes/` (Node 24 + Git LFS) + `craft/` (Python 3.13/`bpy` + FastAPI + Three.js) + 11 skills (submodule, `branch = main`, `ignore = dirty`) |
+| `assets/` | [`thrum-engine/thrum-assets`](https://github.com/thrum-engine/thrum-assets) | 13 verified drop-in MIT PNW species kits (`index.json`, Git LFS) (submodule, `branch = main`, `ignore = dirty`) |
+| `projects/` | Gitignored (`/projects/`) | On-demand checkouts such as `projects/showcases/` ([`thrum-engine/thrum-showcases`](https://github.com/thrum-engine/thrum-showcases)) or external games |
+
+Follow the repository-local instructions inside each module when editing it:
+- Engine work: [`engine/AGENTS.md`](engine/AGENTS.md)
+- World Builder work: [`world-builder/AGENTS.md`](world-builder/AGENTS.md), [`world-builder/landscapes/AGENTS.md`](world-builder/landscapes/AGENTS.md), [`world-builder/craft/AGENTS.md`](world-builder/craft/AGENTS.md)
+
+## `./ws` Workspace Helper & Submodule Guardrails
+
+Use `./ws` for studio-level wiring only — invoke `engine/dev`, `thrum`, `grove`, and `craft` tools directly for real
+work:
+
+| Command | What it does |
+| --- | --- |
+| `./ws setup [--no-build]` | Runs `git submodule update --init --recursive`, pulls any unmaterialized LFS files in `assets/` and `world-builder/`, safely attaches all 3 submodules to `main` at pinned `HEAD` (never `-B`), activates `core.hooksPath .githooks`, syncs all 13 skills, creates `projects/`, and builds `thrum-cli` into gitignored `engine/target/debug/thrum` if missing. |
+| `./ws status` | Inspects `thrum-studio` root, each submodule directly (`git -C <submod> status --porcelain`, despite `ignore = dirty`), `projects/*`, skill symlinks, `.githooks`, and warns if `.git/thrum-projects/` exists. |
+| `./ws pin [submod...]` | Verifies target submodule(s) are on `main`, clean (unless `--allow-dirty`), and pushed to `origin/main` (unless `--allow-unpushed`), stages the gitlink, and prints `THRUM_WS_PIN=1 git commit ...` (or commits with `--commit -m "..."`). |
+| `./ws checkout showcases` | Clones `thrum-engine/thrum-showcases` onto `main` inside gitignored `projects/showcases/` (or inspects an existing checkout). |
+| `./ws sync-skills` | Rebuilds relative symlinks in `.agents/skills/` and `.claude/skills/` from `engine/.agents/skills/` (2) and `world-builder/skills/` (11). |
+| `./ws env` | Prints shell exports for `THRUM_ASSETS`, `THRUM_GAMES`, and `PATH` (when `thrum` is built in `engine/target/`). |
+| `./ws mcp` | Resolves the real `thrum` binary (`$THRUM_BIN` -> `PATH` -> `engine/target/{release,debug}/thrum` -> `~/.thrum/programs/bin/thrum`) and immediately `os.execv`s `[thrum_bin, "mcp"]` with stdio untouched. |
+
+**Pre-commit guardrail (`.githooks/pre-commit`):**
+- Committing any staged submodule gitlink (`160000`) is blocked unless `THRUM_WS_PIN=1` is set (preventing accidental
+  pointer bumps).
+- Each pinned submodule must be on branch `main` (never `DETACHED HEAD`) and its staged commit must already exist on
+  `origin/main` (unless `THRUM_WS_ALLOW_UNPUSHED=1`).
+- Keep changes inside `engine/`, `world-builder/`, or `assets/` committed and pushed inside those repositories first;
+  only update `thrum-studio` submodule pointers deliberately via `./ws pin`.
+
+## Project-Local Agent Configuration (Zero Global Pollution)
+
+All host configuration in `thrum-studio` is strictly **project-local** — never modify `~/.claude/`, `~/.codex/`,
+`~/.gemini/`, or run global `install.py` scripts from here:
+
+- **Skills (13 total):**
+  - `.agents/skills/` holds 13 relative symlinks: 2 from `engine/.agents/skills/` (`repo-structure`,
+    `thrum-engineering`) and 11 from `world-builder/skills/` (`build-asset-family`, `build-game-world`,
+    `review-game-asset`, `thrum-building-build`, `thrum-building-review`, `thrum-face-review`,
+    `thrum-hair-review`, `thrum-motion-inspection`, `thrum-sculpt-build`, `thrum-surface-review`,
+    `thrum-visual-inspection`).
+  - `.claude/skills/` mirrors `.agents/skills/` with relative symlinks (`../../.agents/skills/<name>`).
+- **MCP (`thrum mcp`):**
+  - [`.mcp.json`](.mcp.json) configures `"thrum"` via `{"command": "./ws", "args": ["mcp"]}`.
+  - [`.codex/config.toml`](.codex/config.toml) configures `[mcp_servers.thrum]` via `command = "./ws"`, `args = ["mcp"]`.
+  - [`.claude/settings.json`](.claude/settings.json) sets `enableAllProjectMcpServers: true` and
+    `enabledMcpjsonServers: ["thrum"]` project-locally so Claude Code enables `.mcp.json` without editing user settings.
+- **CLAUDE.md:** [`CLAUDE.md`](CLAUDE.md) contains `@AGENTS.md` so Claude Code and Codex read the same guide.
+
+## Local Review Viewers, Blender, & External AI Providers
+
+- **Engine tools (`engine/`):** Run `engine/dev quick`, `engine/dev check`, `engine/dev cargo ...`, or `thrum` directly
+  (after `eval "$(./ws env)"` or via `engine/target/debug/thrum`).
+- **Character Creation Playground (`world-builder/craft/`):**
+  `world-builder/craft/.venv/bin/python -m thrum_pipeline.playground` (serves `http://127.0.0.1:5210`; set
+  `THRUM_OFFLINE=1` for automated tests and free offline studio simulator).
+- **Sculpt / Character Three.js Viewer (`world-builder/craft/`):**
+  `npm --prefix world-builder/craft run dev -- --port 5173 --strictPort`.
+- **Landscape Three.js Review (`world-builder/landscapes/`):**
+  `node world-builder/landscapes/factory/scripts/grove/cli.mjs preview` (resolves `assets/` automatically via
+  `../../assets` or `THRUM_ASSETS`).
+- **Blender:**
+  - System Blender (`5.2.3 LTS`): `/opt/homebrew/bin/blender --background --factory-startup ...`
+  - Embedded wheel (`bpy==5.3.1` on Python 3.13): `world-builder/craft/.venv/bin/python`
+- **External AI provider credentials (`.env`):**
+  - Keep provider keys (`GEMINI_API_KEY`, `RUNPOD_API_KEY`, etc. — see [`world-builder/craft/.env.example`](world-builder/craft/.env.example))
+    only in gitignored `.env` files (`.env` and `.env.*` are gitignored at the studio root). Tripo Studio uses the
+    connected personal account via MCP when configured.
+  - Set `THRUM_OFFLINE=1` for all automated verification and cached replays so paid APIs/GPUs are never invoked by
+    accident.
+
+## Passive `~/.thrum/` & `thrum_projects.py` Submodule Behavior
+
+- **Passive `~/.thrum/`:** The host's `~/.thrum/` directory (engine checkouts, compiler wrappers, views) remains strictly
+  passive. `./ws` reads `~/.thrum/programs/bin/thrum` only as a final read-only fallback and never mutates `~/.thrum/`.
+- **`engine/scripts/thrum_projects.py` inside a submodule:**
+  `thrum_projects.folder(engine, name)` calls `git -C <engine> rev-parse --git-common-dir` and resolves
+  `common.resolve().parent.parent / "thrum-projects" / name`. When `engine/` is a submodule of `thrum-studio`,
+  `--git-common-dir` points to `<studio>/.git/modules/engine`, so `common.resolve().parent.parent` resolves inside
+  `<studio>/.git/thrum-projects/<name>` instead of a sibling folder beside `thrum-studio/`.
+  - **How to work cleanly in `thrum-studio` (without modifying `thrum-engine/thrum`):**
+    Mount games/showcases under `projects/` (e.g. `./ws checkout showcases`) and run:
+    ```sh
+    eval "$(./ws env)"
+    ```
+    This exports `THRUM_GAMES` (used by `engine/scripts/game_gate.py` in place of `thrum_projects.folder`) and
+    `THRUM_ASSETS="$PWD/assets"`.

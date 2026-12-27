@@ -1,0 +1,15 @@
+[submodule "engine"]
+	path = engine
+	url = https://github.com/thrum-engine/thrum.git
+	branch = main
+	ignore = dirty
+[submodule "world-builder"]
+	path = world-builder
+	url = https://github.com/thrum-engine/thrum-world-builder.git
+	branch = main
+	ignore = dirty
+[submodule "assets"]
+	path = assets
+	url = https://github.com/thrum-engine/thrum-assets.git
+	branch = main
+	ignore = dirty
