@@ -19,6 +19,21 @@ Follow the repository-local instructions inside each module when editing it:
 - Verified Assets work: [`assets/AGENTS.md`](assets/AGENTS.md)
 - Showcases work (when mounted): `projects/showcases/AGENTS.md`
 
+## Active Workstreams (Start Here)
+
+If the user asks to pick up a specific track, jump straight to its handoff and local UI/entrypoint:
+
+| Workstream | Start Here | Key Code & Local UI / Entrypoint |
+| --- | --- | --- |
+| **Character Creation Playground** *(5-stage prompt-first creator, 10-point turnaround, Nano Banana 3 / RunPod MiniMax H3)* | [`world-builder/craft/docs/handoff-playground.md`](world-builder/craft/docs/handoff-playground.md) | `world-builder/craft/thrum_pipeline/playground/` · Launch: `world-builder/craft/.venv/bin/python -m thrum_pipeline.playground` → `http://127.0.0.1:5210` (`THRUM_OFFLINE=1` for free offline simulator) |
+| **Ray-Locked 10-View Character Sculpt & Sculpt Inspector UI** *(Mara `GNM v12` Stage 0 Front-Lock, sequential perspective-lock solver, 11-region empirical audit)* | [`world-builder/craft/docs/handoff-mara-stage0.md`](world-builder/craft/docs/handoff-mara-stage0.md) · [`world-builder/craft/docs/sculpt-architecture.md`](world-builder/craft/docs/sculpt-architecture.md) | `world-builder/craft/scripts/build_mara_gnm_multires_stage0.py`, `thrum_pipeline/sculpt/sparse_multires.py`, `audit_cli.py` · Inspector UI: `npm --prefix world-builder/craft run dev -- --port 5173 --strictPort` → `http://127.0.0.1:5173/sculpt.html?character=mara&subject=mara_makehuman_10view&stage=0&view=front&mode=clay` (singular `mode=normal`; cached 10-view data & published GLBs live in gitignored `world-builder/craft/workspace/mara-makehuman-10view/` & `web/public/sculpt-inspector/`) |
+| **Buildings & Street Assets** *(walkable multi-storey buildings, interiors, hinged doors — Rook & Reed / Ivy Loom)* | [`world-builder/craft/docs/asset-production.md`](world-builder/craft/docs/asset-production.md) | `world-builder/craft/thrum_pipeline/buildings/` & `asset/` · `world-builder/craft/.venv/bin/python world-builder/craft/thrum.py asset` |
+| **Landscapes, Biomes & PNW Botanicals** *(terrain, `blueprint`, `edit`, `embed`, 13 species → `assets/`)* | [`world-builder/docs/ROADMAP.md`](world-builder/docs/ROADMAP.md) · [`world-builder/landscapes/AGENTS.md`](world-builder/landscapes/AGENTS.md) | `node world-builder/landscapes/factory/scripts/grove/cli.mjs describe` · `npm --prefix world-builder/landscapes test` |
+| **Thrum Engine & Game SDK** *(Rust 2D/3D engine, weather/water, rendering, `thrum mcp`)* | [`engine/docs/plans/ROADMAP.md`](engine/docs/plans/ROADMAP.md) · [`engine/AGENTS.md`](engine/AGENTS.md) | `engine/dev quick` · `engine/dev check` · `./ws mcp` |
+| **AAA SDK Showcases** *(clean-slate public-SDK worlds & visual batteries)* | `projects/showcases/VISION.md` & `projects/showcases/AGENTS.md` | Mount via `./ws checkout showcases && eval "$(./ws env)"` |
+
+*(Note: on a fresh `thrum-studio` clone, gitignored local caches under `world-builder/craft/workspace/`, `world-builder/craft/web/public/sculpt-inspector/`, `world-builder/craft/sources/`, and `.env` are empty until migrated or generated locally.)*
+
 ## How Work Flows (The Pipeline-First Loop)
 
 Work in `thrum-studio` always routes fixes and new capabilities to their true upstream owner rather than patching
