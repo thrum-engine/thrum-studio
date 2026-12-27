@@ -16,6 +16,26 @@ gitignored `projects/`.
 Follow the repository-local instructions inside each module when editing it:
 - Engine work: [`engine/AGENTS.md`](engine/AGENTS.md)
 - World Builder work: [`world-builder/AGENTS.md`](world-builder/AGENTS.md), [`world-builder/landscapes/AGENTS.md`](world-builder/landscapes/AGENTS.md), [`world-builder/craft/AGENTS.md`](world-builder/craft/AGENTS.md)
+- Verified Assets work: [`assets/AGENTS.md`](assets/AGENTS.md)
+- Showcases work (when mounted): `projects/showcases/AGENTS.md`
+
+## How Work Flows (The Pipeline-First Loop)
+
+Work in `thrum-studio` always routes fixes and new capabilities to their true upstream owner rather than patching
+symptoms downstream:
+
+- **Never hand-make a one-off asset in Blender and call it a day.** If a showcase or game needs a new botanical
+  species, rock/timber prop, walkable building, or rigged character — or hits a rough edge in generation or review —
+  harden the generator, script, or skill in **`world-builder/`**, verify it, and publish the finished MIT/CC0 kit to
+  **`assets/`** so every future world benefits.
+- **Keep showcases strictly on the public `thrum` SDK.** If building a showcase in `projects/showcases/` needs a
+  rendering, lighting, weather, water, physics, world-loading, or character capability that the public SDK does not yet
+  expose, fix or add it in **`engine/`** rather than bypassing the SDK.
+- **Triage visual-battery defects to their root owner:**
+  - Renderer, lighting, water, sky, skin/hair shaders, performance, or SDK API gap → `engine/`
+  - Terrain, ecological placement, botanical craft, building/character sculpting or export → `world-builder/`
+  - Published kit defect or stale LOD/manifest → regenerate via `world-builder/` and republish to `assets/`
+  - Scene composition, camera route, or game rules → `projects/showcases/`
 
 ## `./ws` Workspace Helper & Submodule Guardrails
 
