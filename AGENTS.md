@@ -70,6 +70,10 @@ work:
 | `./ws env` | Prints shell exports for `THRUM_ASSETS`, `THRUM_GAMES`, and `PATH` (when `thrum` is built in `engine/target/`). |
 | `./ws mcp` | Resolves the real `thrum` binary (`$THRUM_BIN` -> `PATH` -> `engine/target/{release,debug}/thrum` -> `~/.thrum/programs/bin/thrum`) and immediately `os.execv`s `[thrum_bin, "mcp"]` with stdio untouched. |
 
+**Picture guardrail (`.githooks/pre-push`, and the same hook in every submodule):**
+- All repositories here are public except `thrum-characters`. Unclothed character pictures, clay, normals, depth and rolls never go into a public one. Masters and accepted sheets go to `projects/characters`.
+- A push stops at every picture or 3D file that nobody has approved, see `world-builder/tools/public_pictures.py`. In `engine/` and `assets/` it stops only at copies of private character files, so look at new character renders there yourself. Never use `--no-verify`.
+
 **Pre-commit guardrail (`.githooks/pre-commit`):**
 - Committing any staged submodule gitlink (`160000`) is blocked unless `THRUM_WS_PIN=1` is set (preventing accidental
   pointer bumps).

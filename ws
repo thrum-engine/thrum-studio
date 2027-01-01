@@ -249,6 +249,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     print("4. Activating .githooks/ guardrail...")
     run_git(ROOT, "config", "core.hooksPath", ".githooks")
     print("  [ok] core.hooksPath = .githooks")
+    subprocess.run([sys.executable, str(ROOT / "world-builder/tools/public_pictures.py"), "install"], check=True)
 
     print("5. Syncing project-local skills...")
     sync_skills()

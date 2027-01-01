@@ -104,6 +104,10 @@ pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Ref
     let _ = Command::new("git")
         .args(["-C", &ws.root.display().to_string(), "config", "core.hooksPath", ".githooks"])
         .status();
+    let _ = Command::new("python3")
+        .arg(ws.root.join("world-builder/tools/public_pictures.py"))
+        .arg("install")
+        .output();
     let _ = fs::create_dir_all(ws.root.join("projects"));
 
     let sync_out = Command::new("python3")

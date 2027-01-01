@@ -1,0 +1,5 @@
+#!/bin/sh
+# No unapproved pictures in this public repository: world-builder/tools/public_pictures.py
+guard="$(git rev-parse --show-toplevel)/world-builder/tools/public_pictures.py"
+[ -f "$guard" ] || { echo "pre-push: $guard is missing (run ./ws setup), so pictures cannot be checked. Nothing was pushed." >&2; exit 1; }
+exec python3 "$guard" push "$@"
