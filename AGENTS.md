@@ -21,6 +21,8 @@ Follow the repository-local instructions inside each module when editing it:
 
 ## Active Workstreams (Start Here)
 
+**Cross-stack master blueprint:** [`world-builder/docs/WORLD-BUILDING-ARCHITECTURE.md`](world-builder/docs/WORLD-BUILDING-ARCHITECTURE.md) unites physical erosion terrain, sloped cities/buildings, beings (with modular overlays, grooms, wardrobe, and equipment), non-human races, animals/monsters, motions/speech, vehicles/boats, jointed mechanisms, the non-intelligent `:5210` Reference Studio, and public-SDK world compilation.
+
 If the user asks to pick up a specific track, jump straight to its handoff and local UI/entrypoint:
 
 | Workstream | Start Here | Key Code & Local UI / Entrypoint |
@@ -29,6 +31,7 @@ If the user asks to pick up a specific track, jump straight to its handoff and l
 | **Ray-Locked 10-View Character Sculpt & Sculpt Inspector UI** *(Mara `GNM v12` Stage 0 Front-Lock, sequential perspective-lock solver, 11-region empirical audit)* | [`world-builder/craft/docs/handoff-mara-stage0.md`](world-builder/craft/docs/handoff-mara-stage0.md) · [`world-builder/craft/docs/sculpt-architecture.md`](world-builder/craft/docs/sculpt-architecture.md) | `world-builder/craft/scripts/build_mara_gnm_multires_stage0.py`, `thrum_pipeline/sculpt/sparse_multires.py`, `audit_cli.py` · Inspector UI: `npm --prefix world-builder/craft run dev -- --port 5173 --strictPort` → `http://127.0.0.1:5173/sculpt.html?character=mara&subject=mara_makehuman_10view&stage=0&view=front&mode=clay` (singular `mode=normal`; cached 10-view data & published GLBs live in gitignored `world-builder/craft/workspace/mara-makehuman-10view/` & `web/public/sculpt-inspector/`) |
 | **Buildings & Street Assets** *(walkable multi-storey buildings, interiors, hinged doors — Rook & Reed / Ivy Loom)* | [`world-builder/craft/docs/asset-production.md`](world-builder/craft/docs/asset-production.md) | `world-builder/craft/thrum_pipeline/buildings/` & `asset/` · `world-builder/craft/.venv/bin/python world-builder/craft/thrum.py asset` |
 | **Landscapes, Biomes & PNW Botanicals** *(terrain, `blueprint`, `edit`, `embed`, 13 species → `assets/`)* | [`world-builder/docs/ROADMAP.md`](world-builder/docs/ROADMAP.md) · [`world-builder/landscapes/AGENTS.md`](world-builder/landscapes/AGENTS.md) | `node world-builder/landscapes/factory/scripts/grove/cli.mjs describe` · `npm --prefix world-builder/landscapes test` |
+| **Biome asset quality & on-demand generation** | [Studio to-do](TODO.md#biome-assets-and-generators) · [First retests](TODO.md#first-retests) | Start with the open release blockers. Record the tested revisions and evidence in `TODO.md` when closing an item. |
 | **Thrum Engine & Game SDK** *(Rust 2D/3D engine, weather/water, rendering, `thrum mcp`)* | [`engine/docs/plans/ROADMAP.md`](engine/docs/plans/ROADMAP.md) · [`engine/AGENTS.md`](engine/AGENTS.md) | `engine/dev quick` · `engine/dev check` · `./ws mcp` |
 | **AAA SDK Showcases** *(clean-slate public-SDK worlds & visual batteries)* | `projects/showcases/VISION.md` & `projects/showcases/AGENTS.md` | Mount via `./ws checkout showcases && eval "$(./ws env)"` |
 
@@ -63,7 +66,7 @@ work:
 | `./ws status` | Inspects `thrum-studio` root, each submodule directly (`git -C <submod> status --porcelain`, despite `ignore = dirty`), `projects/*`, skill symlinks, `.githooks`, and warns if `.git/thrum-projects/` exists. |
 | `./ws pin [submod...]` | Verifies target submodule(s) are on `main`, clean (unless `--allow-dirty`), and pushed to `origin/main` (unless `--allow-unpushed`), stages the gitlink, and prints `THRUM_WS_PIN=1 git commit ...` (or commits with `--commit -m "..."`). |
 | `./ws checkout showcases` | Clones `thrum-engine/thrum-showcases` onto `main` inside gitignored `projects/showcases/` (or inspects an existing checkout). |
-| `./ws sync-skills` | Rebuilds relative symlinks in `.agents/skills/` and `.claude/skills/` from `engine/.agents/skills/` (2) and `world-builder/skills/` (11). |
+| `./ws sync-skills` | Rebuilds relative symlinks in `.agents/skills/` and `.claude/skills/` from `engine/.agents/skills/` (2) and `world-builder/skills/` (13). |
 | `./ws env` | Prints shell exports for `THRUM_ASSETS`, `THRUM_GAMES`, and `PATH` (when `thrum` is built in `engine/target/`). |
 | `./ws mcp` | Resolves the real `thrum` binary (`$THRUM_BIN` -> `PATH` -> `engine/target/{release,debug}/thrum` -> `~/.thrum/programs/bin/thrum`) and immediately `os.execv`s `[thrum_bin, "mcp"]` with stdio untouched. |
 
@@ -80,11 +83,11 @@ work:
 All host configuration in `thrum-studio` is strictly **project-local** — never modify `~/.claude/`, `~/.codex/`,
 `~/.gemini/`, or run global `install.py` scripts from here:
 
-- **Skills (13 total):**
-  - `.agents/skills/` holds 13 relative symlinks: 2 from `engine/.agents/skills/` (`repo-structure`,
-    `thrum-engineering`) and 11 from `world-builder/skills/` (`build-asset-family`, `build-game-world`,
-    `review-game-asset`, `thrum-building-build`, `thrum-building-review`, `thrum-face-review`,
-    `thrum-hair-review`, `thrum-motion-inspection`, `thrum-sculpt-build`, `thrum-surface-review`,
+- **Skills (15 total):**
+  - `.agents/skills/` holds 15 relative symlinks: 2 from `engine/.agents/skills/` (`repo-structure`,
+    `thrum-engineering`) and 13 from `world-builder/skills/` (`build-asset-family`, `build-game-world`,
+    `minimax-h3-image`, `review-game-asset`, `thrum-building-build`, `thrum-building-review`, `thrum-face-review`,
+    `thrum-hair-review`, `thrum-likeness-pass`, `thrum-motion-inspection`, `thrum-sculpt-build`, `thrum-surface-review`,
     `thrum-visual-inspection`).
   - `.claude/skills/` mirrors `.agents/skills/` with relative symlinks (`../../.agents/skills/<name>`).
 - **MCP (`thrum mcp`):**

@@ -1,0 +1,36 @@
+#!/bin/sh
+# Fast zero-pollution front-door launcher for Thrum Studio (`./thrum`).
+# Executes compiled `target/release/thrum-studio` in <5ms, building automatically on first run or CLI source edit.
+set -eu
+
+# Resolve symlinks portably so `~/.local/bin/thrum -> .../thrum-studio/thrum` works too
+SOURCE="$0"
+while [ -L "$SOURCE" ]; do
+  DIR=$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)
+  SOURCE=$(readlink "$SOURCE")
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$DIR/$SOURCE" ;;
+  esac
+done
+ROOT=$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)
+BIN="$ROOT/target/release/thrum-studio"
+
+needs_build=0
+if [ ! -x "$BIN" ]; then
+  needs_build=1
+elif [ -n "$(find "$ROOT/cli/Cargo.toml" "$ROOT/cli/src" -newer "$BIN" -print -quit 2>/dev/null)" ]; then
+  needs_build=1
+fi
+
+if [ "$needs_build" -eq 1 ]; then
+  if [ -t 2 ] && [ "${NO_COLOR:-}" = "" ]; then
+    printf '\033[38;5;44m  ⠋ Building thrum-studio CLI…\033[0m\r' >&2
+  fi
+  cargo build --release --quiet --manifest-path "$ROOT/cli/Cargo.toml" --target-dir "$ROOT/target"
+  if [ -t 2 ] && [ "${NO_COLOR:-}" = "" ]; then
+    printf '\r\033[2K' >&2
+  fi
+fi
+
+exec "$BIN" "$@"

@@ -2,3 +2,7 @@
 [mcp_servers.thrum]
 command = "./ws"
 args = ["mcp"]
+
+[mcp_servers.thrum-world]
+command = "node"
+args = ["world-builder/landscapes/factory/scripts/grove/world.mjs", "--stdio"]
