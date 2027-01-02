@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Thrum audio brief",
+  "description": "Choose local clips, saved full mixes or repeatable game auditions. Paths are relative to this brief. Use thrum audio <brief.json> --validate before running a trusted game with --render.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string", "description": "Optional editor reference. Studio never opens it."},
+    "clips": {"type": "array", "items": {"$ref": "#/$defs/clip"}},
+    "max_cooked_bytes": {"type": "integer", "minimum": 0, "description": "Budget for all listed sound effects at 48 kHz, with product headers."},
+    "captures": {"type": "array", "items": {"$ref": "#/$defs/capture"}},
+    "auditions": {"type": "array", "items": {"$ref": "#/$defs/audition"}}
+  },
+  "anyOf": [
+    {"required": ["clips"], "properties": {"clips": {"type": "array", "minItems": 1}}},
+    {"required": ["captures"], "properties": {"captures": {"type": "array", "minItems": 1}}},
+    {"required": ["auditions"], "properties": {"auditions": {"type": "array", "minItems": 1}}}
+  ],
+  "dependentSchemas": {
+    "max_cooked_bytes": {"required": ["clips"], "properties": {"clips": {"type": "array", "minItems": 1}}}
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "name": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+    "selector": {
+      "$ref": "#/$defs/text",
+      "description": "A recording, named event or continuing layer. Add [source] to isolate one actor.",
+      "examples": ["sounds/latch", "cue:steps", "cue[2]:steps", "layer:rain", "layer[1]:hum"]
+    },
+    "clip": {
+      "type": "object",
+      "required": ["path", "origin", "license"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"$ref": "#/$defs/text", "description": "Local WAV, Ogg Vorbis or .standin.ron file."},
+        "origin": {"$ref": "#/$defs/text"},
+        "license": {"$ref": "#/$defs/text", "description": "The owner's record of usage rights. Thrum checks presence only."},
+        "channels": {"enum": [1, 2]},
+        "looped": {"type": "boolean", "default": false, "description": "Check the join. This needs at least 20 ms of sound."}
+      }
+    },
+    "require": {
+      "type": "object",
+      "description": "Minimum estimated audible share in the full mix. Zero still requires the sound to be heard.",
+      "propertyNames": {"$ref": "#/$defs/selector"},
+      "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}
+    },
+    "min_lufs": {"type": "number", "description": "Minimum integrated loudness. Must be at most max_lufs if both are set."},
+    "max_lufs": {"type": "number"},
+    "max_peak_dbtp": {"type": "number", "description": "Maximum true peak of the mix."},
+    "capture": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "require": {"$ref": "#/$defs/require"},
+        "min_lufs": {"$ref": "#/$defs/min_lufs"},
+        "max_lufs": {"$ref": "#/$defs/max_lufs"},
+        "max_peak_dbtp": {"$ref": "#/$defs/max_peak_dbtp"},
+        "path": {"$ref": "#/$defs/text", "description": "An original thrum listen WAV with its embedded full-mix report."}
+      }
+    },
+    "audition": {
+      "type": "object",
+      "description": "Use one route. Render once for the mix and once more per solo. Put the brief beside the game's Cargo.toml.",
+      "required": ["name"],
+      "oneOf": [
+        {"required": ["seconds"], "properties": {"seconds": true}},
+        {"required": ["plan"], "properties": {"plan": true}},
+        {"required": ["replay"], "properties": {"replay": true}},
+        {"required": ["take"], "properties": {"take": true}}
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "require": {"$ref": "#/$defs/require"},
+        "min_lufs": {"$ref": "#/$defs/min_lufs"},
+        "max_lufs": {"$ref": "#/$defs/max_lufs"},
+        "max_peak_dbtp": {"$ref": "#/$defs/max_peak_dbtp"},
+        "name": {"$ref": "#/$defs/name"},
+        "seconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "plan": {"$ref": "#/$defs/text", "description": "Input plan file."},
+        "replay": {"$ref": "#/$defs/text", "description": "Replay file."},
+        "take": {"$ref": "#/$defs/text", "description": "Take ID or label."},
+        "scene": {"$ref": "#/$defs/text", "description": "Starting scene."},
+        "solos": {
+          "type": "object",
+          "description": "Map each output stem name to a listener selector. The mix name is reserved.",
+          "propertyNames": {"$ref": "#/$defs/name", "not": {"const": "mix"}},
+          "additionalProperties": {"$ref": "#/$defs/selector"}
+        }
+      }
+    }
+  },
+  "examples": [
+    {"auditions": [{"name": "bellhouse", "seconds": 14, "solos": {"steps": "cue:steps", "air": "layer:air"}, "require": {"cue:bell": 0.75}}]},
+    {"auditions": [{"name": "patrol", "plan": "cross-courtyard.json", "solos": {"guard": "cue[2]:steps"}, "require": {"cue:alarm": 0.8}}]},
+    {"clips": [{"path": "assets/sounds/stream.wav", "origin": "field recording", "license": "own", "looped": true}], "max_cooked_bytes": 1600000},
+    {"captures": [{"path": "target/cave.wav", "min_lufs": -28, "max_lufs": -18, "max_peak_dbtp": -1, "require": {"sounds/exit": 0.6}}]}
+  ]
+}

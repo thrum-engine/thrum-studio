@@ -73,86 +73,141 @@ eval "$(./ws env)"
 
 ## Review a soundscape
 
-Start with the engine's [six-second motor and road audition](engine/book/sound.md#drive-a-soundscape-from-play).
-From the Studio root, `./thrum listen projects/my-game/assets/sounds/idle.standin.ron --out target/idle.wav`
-previews one recording. Use a fresh WAV name outside the asset tree. In the game folder, run the engine's
-`thrum listen --for 6 --out target/race.wav` for the whole mix. A plan or replay can drive the same route
-after each edit. The original WAV carries its report, which other audio editors can strip.
+**Open one sound.** Run `./thrum audio path/to/clip.wav` from Studio. WAV, Ogg Vorbis and
+`.standin.ron` files all work. Open the printed `target/audio/recording/listen.html` path in a browser.
+Each run creates a fresh folder. The source stays untouched. This preview runs no game.
+Check the page for recording issues such as silence. With `--json`, see `files[0].metrics.diagnostics`.
 
-Keep a brief such as `projects/my-game/audio.json` beside the game. Choose limits for this route and the
-cues a player must hear. The following example checks a loop and a captured race.
+**Start with a scene.** The [soundscape template](engine/book/sound.md#compose-a-soundscape) gives you
+a 14-second walk from a meadow into a bell tower, fourteen editable sound recipes and a listening brief.
+From a Studio checkout with its matching engine built, run
 
-```json
-{
-  "clips": [
-    {"path":"assets/sounds/idle.standin.ron","origin":"Thrum Motor","license":"project prototype","channels":1,"looped":true}
-  ],
-  "max_cooked_bytes": 400000,
-  "captures": [
-    {"path":"target/race.wav","require":{"sounds/pull":0.35,"sounds/roll":0.5,"sounds/slide":0.6},
-     "min_lufs":-23,"max_lufs":-16,"max_peak_dbtp":-1}
-  ]
-}
+```sh
+./thrum new projects/bellhouse --template soundscape
+./thrum audio projects/bellhouse/audio.json --render
 ```
 
-Run `./thrum audio projects/my-game/audio.json --json` from Studio. Paths inside the brief are relative
-to the brief. The command calls the engine listener offline for each file and writes no previews. Use
-`THRUM_BIN` to select a matching engine build when several are available.
+Open the printed `listen.html`. At four seconds compare the latch and hinge in **Door** with the full mix.
+Choose **Steps** to hear the surface change. At ten seconds compare **Bell** with **Air** to hear the room
+quiet down. Change one recipe in `assets/sounds/` or the blend in `src/screen.rs`, then repeat the second
+command. The two pages stay available for comparison. Set `THRUM_BIN` to choose a matching engine build.
 
-- **Clips** can be WAV, Ogg Vorbis or `.standin.ron`. Supply the origin and license for each. Studio checks
-  that you recorded them, without verifying rights. It reports recording faults and checks seams for
-  entries marked `looped`. Clips shorter than 20 ms cannot be checked for a seam.
-  Add `channels` to expect mono (1) or stereo (2). The optional `max_cooked_bytes` caps the sum of
-  all listed sound effects at 48 kHz, including each product header. List each clip once.
-  The JSON response gives per-clip sizes and the total in `bank.cooked_bytes`. A missing size
-  fails a budget check. Streamed music, runtime buffers and the rest of the game have separate costs.
-- **Captures** are full mixes. Each `require` value is the minimum audible share, from 0 to 1, for a
-  catalog name. Zero still requires the cue to occur. A failure names the strongest masker if known.
-  Optional `min_lufs`, `max_lufs` and `max_peak_dbtp` check the mix. Going over full scale before limiting
-  fails even when the final peak passes. Use `--only` for diagnosis, then recapture the full mix.
+### Read the spectrogram
 
-### Record a route and its solos
+Time goes right and pitch goes up. The bright strokes near the beginning are the calls. The long horizontal
+lines after the strike are the ringing bell. The brightest point across **all** sources sets the common
+0 dB colour reference. Change **Range** to reveal quiet details. The frequency readings show the strongest
+point in each band. Choose a reading to hear that moment in context.
 
-For an automated audition, put the brief next to the game's `Cargo.toml`. This example runs the SDK
-motor scene, saves the whole mix and isolates the motor of source zero and all the tyres.
+- Click to seek. Drag or use Shift with the left and right arrows to mark a span, then choose **Repeat**
+  or **Zoom in**. Up and down on the chart move the frequency probe. Escape clears a selection and zoom.
+  Zoom magnifies the measured grid. A 1024-sample Hann window at 48 kHz spans about 21 ms.
+- Hover or move the keyboard probe over the chart to see which events sounded then. They can overlap
+  at different frequencies. **Jump to event** lists individual plays when the WAV carries a Thrum report.
+  **Timeline** lines up event rows with the chart. Choose a mark to play that event or its row name
+  for the next one. Change source at the same playback time using the menu or a row under **Listen**.
+  Select a cue check to hear the full mix at its first play.
+  The source bars show momentary loudness. Cue bars show estimated audible share and mark any minimum.
+- The player works offline. For reviews up to 64 MiB of WAVs, the page also embeds lossless samples
+  for precise loops in browsers with Web Audio and gzip decompression. Larger reviews and older browsers
+  play the adjacent WAVs. Short repeats can have a gap there. Keep the WAVs and analysis PNGs beside
+  the page for downloads. A page with embedded sound contains the recordings, so share it accordingly.
+
+### Record a scene and its solos
+
+Choose what happens once, what continues, what changes with the world and what the player must hear.
+In a platformer that can mean landings, wind, height and the next jump warning. In a stealth game it can
+mean cloth, guards, a doorway and an alarm. The [racing example](engine/book/sound.md#drive-a-soundscape-from-play)
+uses the same controls for impacts, engine speed and grip.
+
+An audition in `audio.json` beside the game's `Cargo.toml` can isolate a recording, every take of an
+event, a whole layer or a single source. The template's brief uses these same selectors.
+
+For an agent or editor, `./thrum audio --schema` prints the [JSON Schema](cli/src/audio/brief.schema.json)
+with examples. Use `./thrum audio projects/bellhouse/audio.json --validate --json` to check the brief
+and read `planned_game_runs` before rendering. The example below plans eight runs. Validation reads only
+the brief. You can save the schema and reference it from the brief's optional `$schema` field for your
+editor. Rendering verifies that the routes, recordings and selectors work in the game.
 
 ```json
 {
   "auditions": [
     {
-      "name": "launch",
-      "seconds": 6,
-      "solos": {"motor":"layer[0]:drive", "tyres":"layer:tyres"},
-      "require": {"sounds/pull":0.35, "sounds/roll":0.5, "sounds/slide":0.6},
-      "min_lufs": -23, "max_lufs": -16, "max_peak_dbtp": -1
+      "name": "bellhouse",
+      "seconds": 14,
+      "solos": {
+        "air":"layer:air", "calls":"cue:calls", "steps":"cue:steps", "door":"cue:door",
+        "drops":"cue:drops", "bell":"cue:bell", "rope":"cue:rope"
+      },
+      "require": {
+        "layer:air":0.35, "cue:calls":0.65, "cue:steps":0.75, "cue:door":0.55,
+        "cue:drops":0.5, "cue:bell":0.75, "cue:rope":0.65
+      },
+      "min_lufs":-28, "max_lufs":-22, "max_peak_dbtp":-2
     }
   ]
 }
 ```
 
-Run `./thrum audio projects/my-game/audio.json --render --json` from Studio. **Use `--render` only with
-a trusted game.** It runs the game beside the brief. Each audition gets a fresh folder such as
-`target/audio/launch/` or `target/audio/launch-2/`, with `mix.wav`, `motor.wav`, `tyres.wav` and
-the listening pictures. The command checks the full mix against the same limits as a capture.
-It fails a missing or silent solo or a mismatch in duration.
+Run `./thrum audio projects/bellhouse/audio.json --render --json`. **Use `--render` only with a trusted
+game.** It runs the game beside the brief. Each audition gets a new directory such as
+`target/audio/bellhouse/` or `target/audio/bellhouse-2/`. Read `pages` for the HTML paths.
 
-Open `listen.html` in the output folder to hear the results offline. Choose a row to change sources
-at the same point in the route. Select a cue to hear the full mix just before its first play.
-The bars beside sources show momentary loudness. Cue bars show the engine's estimate of audible
-share, with each minimum marked. Use them to pick moments to listen to. Keep the WAV and PNG
-files beside the page. The JSON result lists the page paths in `pages` and the cue times in
-`files[].metrics.cues[name].first_second`.
+- Choose one of `seconds` (1 to 60), `plan` (input plan), `replay` (recording) or `take` (ID or label).
+  An optional `scene` selects the starting scene. Paths inside the brief are relative to the brief.
+- Use lowercase letters, digits, hyphens and underscores for audition and solo filenames. Reserve `mix`
+  for the whole mix. A selector like `cue[2]:steps` or `layer[2]:wind` isolates source 2. A catalog
+  name like `sounds/hinge` isolates one clip. Each solo repeats the run. Use repeatable clocks and input.
+  Solos omit the shared echo and final limiter. A missing, silent or differently timed solo fails review.
+- A `require` value is the minimum audible share, from 0 to 1. Zero still requires the sound to occur.
+  Set thresholds for the particular scene. Group scores combine the audibility of individual voices
+  in the full mix. Two different recordings within one cue can mask each other. A failure identifies
+  the strongest masker if known. The loudness and true peak limits
+  are optional. Going over full scale before limiting also fails.
+- For an agent, `files[].metrics.groups` gives voice counts, first times, audible shares and maskers.
+  For required cues, `first_second` uses the game clock and `position` uses playback time in this file.
+  A rendered track or standalone preview has `metrics.bands` with approximate frequency and time of
+  peak energy. Use [the engine listener](engine/book/sound.md#read-the-spectrogram) for the full grid.
+  MCP `listen` takes the same selectors and reports `mix.groups`, live layers and frequency peaks.
 
-- Choose one of `seconds` (1 to 60), `plan` (input plan file), `replay` (recording file) or `take`
-  (ID or label). An optional `scene` selects the starting scene.
-- Give auditions and solos short names using lowercase letters, digits, hyphens or underscores.
-  Reserve `mix` for the whole mix. Solo selectors take the same names as `thrum listen --only`.
-  Each solo reruns the route. Use repeatable input and clocks. Solos leave out the shared echo
-  and final limiter, so adding them together can differ from the mix.
-- A brief can combine `clips`, `captures` and `auditions`. Only `auditions` need `--render`.
-  Exit 0 means all files passed, 1 means a file or measurement failed, and 2 means the brief
-  or command needs correction. In JSON, check `ok`, `bank.fault` and each file's `faults` and
-  `metrics`. Omit `--json` for a short per-file report.
+### Find a sound that gets lost
+
+Try a deliberate fault in a copy of Bellhouse. In `src/screen.rs`, lower the latch volume from
+`0.53` to `0.0265` and the hinge from `0.37` to `0.0185`. Render the same brief again. The overall
+loudness and peak still pass, but `cue:door` falls below its minimum of 0.55. The command exits
+with 1 and still gives you a page. Select the failing cue to hear the wind over the door near
+four seconds. Loop that span and switch between **Door**, **Air** and **Full mix**. Restore the
+two levels and repeat to check the fix. Use the estimate to decide where to listen, then judge
+whether a player would notice the door.
+
+### Check a bank and a saved mix
+
+After the first render, save the following as `projects/bellhouse/bank.json` and run
+`./thrum audio projects/bellhouse/bank.json --json`. This checks local files without running a game
+or writing a preview. Use an original full-mix WAV. Editors can strip the embedded Thrum report.
+
+```json
+{
+  "clips": [
+    {"path":"assets/sounds/wind.standin.ron","origin":"Thrum Gust","license":"project prototype","channels":1,"looped":true}
+  ],
+  "max_cooked_bytes": 800000,
+  "captures": [
+    {"path":"target/audio/bellhouse/mix.wav","require":{"cue:steps":0.75,"cue:bell":0.75,"layer:air":0.35},
+     "min_lufs":-28,"max_lufs":-22,"max_peak_dbtp":-2}
+  ]
+}
+```
+
+List each clip once with its origin and licence. Studio checks that you supplied both, without verifying
+rights. It reports recording faults and checks seams for entries marked `looped`. A seam needs at least 20 ms.
+Set `channels` for mono (1) or stereo (2). The optional budget sums the 48 kHz sound effects including product
+headers. A missing size fails a budget check. Streamed music and runtime buffers have separate costs.
+
+One brief can combine `clips`, `captures` and `auditions`. Only briefs with auditions need `--render`.
+Exit 0 means the checks passed, 1 means a file or measurement failed and 2 means the brief or command
+needs correction. In JSON inspect `ok`, `bank.cooked_bytes`, `bank.fault` and each file's `faults` and
+`metrics`. Omit `--json` for a short per-file report.
 
 ---
 

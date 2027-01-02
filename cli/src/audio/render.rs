@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{check_capture, listen, page, Checks, Review};
+use crate::ui::{Refusal, Ui, EXIT_OK};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,6 +37,10 @@ fn valid(name: &str) -> bool {
 }
 
 impl Audition {
+    pub(super) fn runs(&self) -> usize {
+        1 + self.solos.len()
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         if !valid(&self.name)
             || self
@@ -60,12 +65,19 @@ impl Audition {
             || [&self.plan, &self.replay]
                 .into_iter()
                 .flatten()
-                .any(|path| path.as_os_str().is_empty())
+                .any(|path| path.to_string_lossy().trim().is_empty())
         {
             return Err(format!(
                 "{} needs exactly one of seconds (1 to 60), plan, replay or take",
                 self.name
             ));
+        }
+        if self
+            .scene
+            .as_ref()
+            .is_some_and(|name| name.trim().is_empty())
+        {
+            return Err(format!("{} needs a nonempty scene name", self.name));
         }
         Ok(())
     }
@@ -78,7 +90,9 @@ impl Audition {
         only: Option<&str>,
     ) -> Result<Value, String> {
         let mut cmd = Command::new(engine);
-        cmd.current_dir(game).arg("listen").arg("--out").arg(out);
+        cmd.current_dir(game)
+            .args(["listen", "--spectrogram", "--out"])
+            .arg(out);
         if let Some(seconds) = self.seconds {
             cmd.arg("--for").arg(seconds.to_string());
         }
@@ -119,7 +133,7 @@ impl Audition {
             .ok()
             .and_then(|doc| doc["report"]["seconds"].as_f64());
         review.add(&mix, result, |doc, faults| {
-            tracks.push(page::track("mix", &doc["report"]));
+            tracks.push(page::track("mix", doc));
             check_capture(&self.checks, doc, faults)
         });
         let Some(seconds) = seconds else { return };
@@ -129,7 +143,7 @@ impl Audition {
             review.add(&path, result, |doc, faults| {
                 let metrics = check_solo(doc, selector, seconds, faults);
                 if faults.is_empty() {
-                    tracks.push(page::track(stem, &doc["report"]));
+                    tracks.push(page::track(stem, doc));
                 }
                 metrics
             });
@@ -162,7 +176,61 @@ fn check_solo(doc: &Value, selector: &str, seconds: f64, faults: &mut Vec<String
     {
         faults.push(format!("no sound heard for {selector}"));
     }
-    json!({"solo":selector,"seconds":report["seconds"],"lufs":report["loudness"],"peak_dbtp":report["peak"]})
+    json!({"solo":selector,"seconds":report["seconds"],"lufs":report["loudness"],"peak_dbtp":report["peak"],"bands":doc["spectrogram"]["bands"]})
+}
+
+/// Inspect a single local file without executing any game, writing beside it or modifying it.
+pub(super) fn inspect_file(engine: &Path, file: &Path, ui: &Ui) -> Result<u8, Refusal> {
+    let bad =
+        |error: String| Refusal::runtime("audio-file", format!("{}: {error}", file.display()));
+    let input = file.canonicalize().map_err(|e| bad(e.to_string()))?;
+    if !input.is_file() {
+        return Err(bad("supply a regular file".into()));
+    }
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let here = std::env::current_dir().map_err(|e| bad(e.to_string()))?;
+    let folder = fresh(&here, "recording").map_err(|e| bad(e.to_string()))?;
+    let preview = folder.join("mix.wav");
+    let mut command = Command::new(engine);
+    command
+        .arg("listen")
+        .arg(input)
+        .args(["--spectrogram", "--out"])
+        .arg(&preview);
+    let doc = listen(command).map_err(|e| {
+        // Only remove an empty directory on failure.
+        let _ = fs::remove_dir(&folder);
+        bad(e)
+    })?;
+    let report = &doc["report"];
+    let row = json!({"path":file,"preview":preview,"metrics":{
+        "recording":true, "seconds":report["seconds"],"lufs":report["loudness"],
+        "peak_dbtp":report["peak"],"bands":doc["spectrogram"]["bands"],"groups":report["groups"],
+        "diagnostics":doc["recording"]["faults"]
+    }});
+    let path = folder.join("listen.html");
+    page::write(
+        &path,
+        &name,
+        vec![page::track("mix", &doc)],
+        std::slice::from_ref(&row),
+    )
+    .map_err(|e| bad(e.to_string()))?;
+    if ui.json {
+        ui.print_json(&json!({"ok":true,"files":[row],"pages":[path]}));
+    } else {
+        for issue in row["metrics"]["diagnostics"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(issue) = issue.as_str() {
+                println!("Note    {issue}");
+            }
+        }
+        println!("Listen  {}", path.display());
+    }
+    Ok(EXIT_OK)
 }
 
 fn fresh(game: &Path, name: &str) -> io::Result<PathBuf> {

@@ -13,7 +13,7 @@ pub const TOP_LEVEL_COMMANDS: &[(&str, &str)] = &[
     ("status", "Inspect running studio services, RunPod GPU lease, submodules & projects"),
     ("doctor", "Audit toolchains, LFS payloads, hooks, skills & .env health"),
     ("setup", "Initialize studio workspace & install dynamic <TAB> shell autocomplete"),
-    ("audio", "Check clips, audition a route and isolate sound layers from a JSON brief"),
+    ("audio", "View a spectrogram or audition a soundscape. Use audio --schema for the JSON brief"),
     ("assets", "Search, list & inspect verified 3D asset kits in assets/"),
     // Studio authoring & contributor bridges
     ("world", "Run Landscapes / Grove terrain, blueprint, query, edit & preview commands"),
@@ -305,7 +305,7 @@ fn compute_candidates(
                 .collect();
         }
         "--template" => {
-            return ["2d", "platformer", "top-down", "3d", "3d-empty", "first-person", "stealth", "multiplayer"]
+            return ["2d", "platformer", "top-down", "3d", "3d-empty", "first-person", "stealth", "multiplayer", "soundscape"]
                 .into_iter()
                 .map(|t| (t.into(), "Thrum game starter template".into()))
                 .collect();
@@ -351,6 +351,8 @@ fn compute_candidates(
             ("--json".into(), "Output structured JSON receipt".into()),
         ],
         "audio" => vec![
+            ("--schema".into(), "Print the JSON Schema and examples for audio briefs".into()),
+            ("--validate".into(), "Check a brief and count game runs without running anything".into()),
             ("--render".into(), "Run the game beside the brief to capture mixes and solos".into()),
             ("--json".into(), "Emit file paths, measurements and faults".into()),
         ],

@@ -1,6 +1,7 @@
 //! Run the engine listener against a project's source inventory and captured routes.
 mod page;
 mod render;
+mod samples;
 
 use std::{
     collections::BTreeMap,
@@ -17,9 +18,21 @@ use crate::{
     workspace::StudioWorkspace,
 };
 
+const SCHEMA: &str = include_str!("audio/brief.schema.json");
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Measure,
+    Render,
+    Validate,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Brief {
+    // Editor metadata only. Validation never opens a schema file or URL.
+    #[serde(rename = "$schema")]
+    _schema: Option<String>,
     #[serde(default)]
     clips: Vec<Clip>,
     max_cooked_bytes: Option<u64>,
@@ -58,35 +71,44 @@ struct Checks {
     max_peak_dbtp: Option<f64>,
 }
 
-fn read(path: &Path, render: bool) -> Result<Brief, Refusal> {
-    let bad =
-        |message: String| Refusal::usage("audio-brief", format!("{}: {message}", path.display()));
-    let bytes = fs::read(path).map_err(|e| bad(e.to_string()))?;
-    let brief: Brief = serde_json::from_slice(&bytes).map_err(|e| bad(e.to_string()))?;
+fn parse(bytes: &[u8], mode: Mode) -> Result<Brief, String> {
+    let brief: Brief = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if brief.clips.is_empty() && brief.captures.is_empty() && brief.auditions.is_empty() {
-        return Err(bad("supply clips, captures or auditions".into()));
+        return Err("supply clips, captures or auditions".into());
     }
     if brief.max_cooked_bytes.is_some() && brief.clips.is_empty() {
-        return Err(bad("max_cooked_bytes needs a list of clips".into()));
+        return Err("max_cooked_bytes needs a list of clips".into());
+    }
+    if brief
+        .clips
+        .iter()
+        .map(|c| &c.path)
+        .chain(brief.captures.iter().map(|c| &c.path))
+        .any(|p| p.to_string_lossy().trim().is_empty())
+    {
+        return Err("each clip and capture needs a file path".into());
     }
     for clip in &brief.clips {
-        if clip.channels.is_some_and(|count| !matches!(count, 1 | 2)) {
-            return Err(bad(format!(
-                "{} needs 1 or 2 channels",
+        if mode == Mode::Validate
+            && (clip.origin.trim().is_empty() || clip.license.trim().is_empty())
+        {
+            return Err(format!(
+                "{} needs an origin and license",
                 clip.path.display()
-            )));
+            ));
+        }
+        if clip.channels.is_some_and(|count| !matches!(count, 1 | 2)) {
+            return Err(format!("{} needs 1 or 2 channels", clip.path.display()));
         }
     }
-    if !brief.auditions.is_empty() && !render {
-        return Err(bad(
-            "auditions run the game beside this brief. Use --render for a trusted game".into(),
-        ));
+    if !brief.auditions.is_empty() && mode == Mode::Measure {
+        return Err("auditions run the game beside this brief. Use --validate to check the brief or --render for a trusted game".into());
     }
-    if brief.auditions.is_empty() && render {
-        return Err(bad("--render needs at least one audition".into()));
+    if brief.auditions.is_empty() && mode == Mode::Render {
+        return Err("--render needs at least one audition".into());
     }
     for audition in &brief.auditions {
-        audition.validate().map_err(bad)?;
+        audition.validate()?;
     }
     let captures = brief
         .captures
@@ -103,10 +125,10 @@ fn read(path: &Path, render: bool) -> Result<Brief, Refusal> {
                 .iter()
                 .any(|(name, v)| name.trim().is_empty() || !(0.0..=1.0).contains(v))
         {
-            return Err(bad(format!(
+            return Err(format!(
                 "{} needs ordered loudness bounds and named shares from 0 to 1",
                 name
-            )));
+            ));
         }
     }
     Ok(brief)
@@ -133,10 +155,17 @@ fn listen(mut command: Command) -> Result<Value, String> {
         } else {
             &output.stdout
         };
-        return Err(format!(
-            "engine listener failed: {}",
-            String::from_utf8_lossy(detail).trim()
-        ));
+        let detail = String::from_utf8_lossy(detail);
+        let answer = serde_json::from_str::<Value>(&detail).unwrap_or_default();
+        let message = answer["error"].as_str().unwrap_or_else(|| detail.trim());
+        if message.contains("unexpected argument --spectrogram") {
+            let engine = Path::new(command.get_program());
+            return Err(format!(
+                "{} predates the spectrogram grid. Build the engine pinned by Studio with `engine/dev cargo build -p thrum-cli` or set THRUM_BIN to a matching build.",
+                engine.display()
+            ));
+        }
+        return Err(format!("engine listener failed: {message}"));
     }
     serde_json::from_slice(&output.stdout).map_err(|e| format!("expected thrum listen JSON: {e}"))
 }
@@ -236,15 +265,20 @@ fn check_capture(capture: &Checks, doc: &Value, faults: &mut Vec<String>) -> Val
     let mut cues = BTreeMap::new();
     for (name, min) in &capture.require {
         let sounds = report["sounds"].as_array().into_iter().flatten();
-        let Some(sound) = sounds
+        let recording = sounds
             .filter(|s| s["name"] == *name && s["seconds"].as_f64().is_some_and(|s| s > 0.0))
             .max_by(|a, b| {
                 a["through"]
                     .as_f64()
                     .partial_cmp(&b["through"].as_f64())
                     .unwrap_or(std::cmp::Ordering::Equal)
-            })
-        else {
+            });
+        // The engine combines weighted measurements before equal recordings are grouped.
+        // A cue can span many takes and a layer can share a clip with another source.
+        let group = report["groups"]
+            .get(name)
+            .filter(|s| s["voices"].as_u64().unwrap_or(0) > 0);
+        let Some(sound) = group.or(recording) else {
             faults.push(format!("{name} was never heard"));
             continue;
         };
@@ -255,21 +289,27 @@ fn check_capture(capture: &Checks, doc: &Value, faults: &mut Vec<String>) -> Val
                 "{name} came through {through:.2}, below {min}, masked by {masker}"
             ));
         }
-        let first = sound["plays"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|play| play["from"].as_f64())
-            .min_by(f64::total_cmp);
+        let first = sound["first_second"].as_f64().or_else(|| {
+            sound["plays"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|play| play["from"].as_f64())
+                .min_by(f64::total_cmp)
+        });
+        // Retained audio can begin part way through a run. Keep both clocks explicit.
+        let offset = report["from"].as_f64().unwrap_or(0.);
+        let position = first.map(|time| (time - offset).max(0.));
         cues.insert(
             name,
             json!({
                 "through":through, "min_through":min,
-                "hidden_by":sound["hidden_by"], "first_second":first
+                "hidden_by":sound["hidden_by"], "first_second":first, "position":position
             }),
         );
     }
-    json!({"seconds":report["seconds"],"lufs":loud,"peak_dbtp":peak,"cues":cues})
+    json!({"seconds":report["seconds"],"lufs":loud,"peak_dbtp":peak,"cues":cues,
+        "groups":report["groups"],"bands":doc["spectrogram"]["bands"]})
 }
 
 struct Review<'a> {
@@ -310,28 +350,71 @@ impl Review<'_> {
     }
 }
 
+fn is_recording(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    [".wav", ".ogg", ".standin.ron"]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+}
+
 pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Refusal> {
-    let (name, render) = match args {
-        [name] if name != "--render" => (name, false),
-        [name, flag] if flag == "--render" => (name, true),
-        [flag, name] if flag == "--render" => (name, true),
-        _ => {
-            return Err(Refusal::usage(
-                "audio-brief",
-                "use thrum audio <brief.json> [--render] [--json]",
-            ))
+    let (name, mode) = match args {
+        [flag] if flag == "--schema" => {
+            print!("{SCHEMA}");
+            return Ok(EXIT_OK);
         }
+        [name] if !name.starts_with("--") => (name, Mode::Measure),
+        [name, flag] if flag == "--render" && !name.starts_with("--") => (name, Mode::Render),
+        [flag, name] if flag == "--render" && !name.starts_with("--") => (name, Mode::Render),
+        [name, flag] if flag == "--validate" && !name.starts_with("--") => (name, Mode::Validate),
+        [flag, name] if flag == "--validate" && !name.starts_with("--") => (name, Mode::Validate),
+        _ => return Err(Refusal::usage(
+            "audio-brief",
+            "use thrum audio <brief.json> [--validate|--render] [--json], thrum audio --schema or thrum audio <recording> [--json]",
+        )),
     };
     let path = Path::new(name);
-    let brief = read(path, render)?;
+    if is_recording(path) {
+        if mode != Mode::Measure {
+            return Err(Refusal::usage(
+                "audio-file",
+                "--render and --validate take a brief. Omit them to inspect a recording",
+            ));
+        }
+        let engine = listener(ws)?;
+        return render::inspect_file(&engine, path, ui);
+    }
+    let bad =
+        |message: String| Refusal::usage("audio-brief", format!("{}: {message}", path.display()));
+    let bytes = fs::read(path).map_err(|e| bad(e.to_string()))?;
+    let brief = parse(&bytes, mode).map_err(bad)?;
+    if mode == Mode::Validate {
+        let runs: usize = brief.auditions.iter().map(render::Audition::runs).sum();
+        let (clips, captures, auditions) = (
+            brief.clips.len(),
+            brief.captures.len(),
+            brief.auditions.len(),
+        );
+        if ui.json {
+            ui.print_json(
+                &json!({"ok":true,"validated":"brief","clips":clips,"captures":captures,
+                "auditions":auditions,"planned_game_runs":runs}),
+            );
+        } else {
+            println!("Valid brief · {clips} clips · {captures} captures · {auditions} auditions · {runs} planned game runs");
+            println!("No recordings opened or games run.");
+        }
+        return Ok(EXIT_OK);
+    }
     let base = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let engine = ws
-        .resolve_engine_thrum_bin()
-        .and_then(|path| path.canonicalize().ok())
-        .ok_or_else(|| Refusal::runtime("missing-engine-thrum", "build thrum-cli first"))?;
+    let engine = listener(ws)?;
     let mut review = Review {
         ui,
         passed: true,
@@ -363,7 +446,7 @@ pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Ref
             |doc, faults| check_capture(&capture.checks, doc, faults),
         );
     }
-    if render {
+    if mode == Mode::Render {
         let game = base
             .canonicalize()
             .map_err(|why| Refusal::runtime("audio-game", why.to_string()))?;
@@ -381,9 +464,55 @@ pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Ref
     Ok(if review.passed { EXIT_OK } else { EXIT_RUNTIME })
 }
 
+fn listener(ws: &StudioWorkspace) -> Result<PathBuf, Refusal> {
+    ws.resolve_engine_thrum_bin()
+        .and_then(|path| path.canonicalize().ok())
+        .ok_or_else(|| Refusal::runtime("missing-engine-thrum", "build thrum-cli first"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schema_examples_validate_offline_and_auditions_still_need_render() {
+        let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+        let examples = schema["examples"].as_array().unwrap();
+        let mut runs = Vec::new();
+        for example in examples {
+            let bytes = serde_json::to_vec(example).unwrap();
+            let brief = parse(&bytes, Mode::Validate).unwrap();
+            let count = brief
+                .auditions
+                .iter()
+                .map(render::Audition::runs)
+                .sum::<usize>();
+            runs.push(count);
+            assert_eq!(parse(&bytes, Mode::Measure).is_ok(), count == 0);
+            assert_eq!(parse(&bytes, Mode::Render).is_ok(), count > 0);
+        }
+        assert_eq!(runs, [3, 2, 0, 0]);
+        let mut local = examples[0].clone();
+        local["$schema"] = json!("./target/audio-brief.schema.json");
+        assert!(parse(&serde_json::to_vec(&local).unwrap(), Mode::Validate).is_ok());
+    }
+
+    #[test]
+    fn validation_catches_mistakes_before_opening_any_recording_or_game() {
+        for brief in [
+            json!({"auditions":[]}),
+            json!({"clips":[{"path":"field.wav","origin":"   ","license":"mine"}]}),
+            json!({"captures":[{"path":"  "}]}),
+            json!({"captures":[{"path":"walk.wav","require":{"cue:steps":1.1}}]}),
+            json!({"auditions":[{"name":"room","plan":"  "}]}),
+            json!({"auditions":[{"name":"room","seconds":3,"scene":""}]}),
+            json!({"auditions":[{"name":"room","seconds":3,"min_lufs":-14,"max_lufs":-20}]}),
+            json!({"auditions":[{"name":"room","seconds":3,"solos":{"mix":"cue:door"}}]}),
+        ] {
+            let bytes = serde_json::to_vec(&brief).unwrap();
+            assert!(parse(&bytes, Mode::Validate).is_err(), "{brief}");
+        }
+    }
 
     #[test]
     fn loop_faults_apply_only_to_loops_and_need_attribution() {
@@ -476,5 +605,26 @@ mod tests {
             &mut faults,
         );
         assert_eq!(faults.len(), 2);
+    }
+
+    #[test]
+    fn named_events_and_layers_use_the_group_measurement_and_the_local_playback_clock() {
+        let checks: Checks = serde_json::from_value(json!({"require":{
+            "cue:step":0.45,"cue[2]:step":0.3,"layer:rain":0.05
+        }}))
+        .unwrap();
+        let doc = json!({"report":{"from":8,"seconds":4,"loudness":-21,"peak":-3,
+            "groups":{"cue:step":{"voices":8,"first_second":8.3,"through":0.5},
+                "cue[2]:step":{"voices":4,"first_second":9.25,"through":0.2,"hidden_by":["wind",0.6]},
+                "layer:rain":{"voices":2,"first_second":8,"through":0.1}},
+            "sounds":[{"name":"sounds/step-a","through":0.9,"seconds":0.1}]
+        }});
+        let mut faults = vec![];
+        let metrics = check_capture(&checks, &doc, &mut faults);
+        assert_eq!(faults.len(), 1);
+        assert!(faults[0].contains("cue[2]:step") && faults[0].contains("wind"));
+        assert_eq!(metrics["cues"]["cue[2]:step"]["position"], 1.25);
+        assert_eq!(metrics["cues"]["cue:step"]["through"], 0.5);
+        assert_eq!(metrics["cues"]["layer:rain"]["position"], 0.);
     }
 }

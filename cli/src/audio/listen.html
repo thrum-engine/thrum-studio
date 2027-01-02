@@ -109,6 +109,7 @@ footer .row {flex-wrap:wrap; gap:8px}
     .top,footer,.cue {padding-inline:12px}
     main {margin:14px 0; gap:14px}
 }
+/* spectrum.css */
 </style>
 <header>
     <div class="brand">
@@ -133,6 +134,45 @@ footer .row {flex-wrap:wrap; gap:8px}
 </div>
 <audio id="sound" preload="auto"></audio>
 <p id="error" role="alert"></p>
+<section id="spectrum" aria-labelledby="spectrum-title">
+    <div class="scope-head">
+        <h2 id="spectrum-title">Spectrogram</h2>
+        <select id="source" aria-label="Listen to source"></select>
+        <select id="events" aria-label="Jump to sound event" hidden></select>
+        <button id="show-events" aria-expanded="false" aria-controls="timeline" hidden>Timeline</button>
+        <output id="reading" aria-live="off"></output>
+        <div id="legend" aria-label="Decibels relative to the strongest point across all sources">
+            <span id="floor">−70</span><span id="heat"></span><span>0 dB</span>
+        </div>
+    </div>
+    <div id="chart">
+        <div id="frequencies"></div>
+        <div id="surface">
+            <canvas tabindex="0" role="slider" aria-label="Spectrogram position in seconds" aria-describedby="scope-help" id="grid" aria-valuemin="0"></canvas>
+            <div id="rules"></div>
+            <div id="span" hidden></div>
+            <div id="needle"></div>
+            <div id="probe" hidden><i></i></div>
+            <div id="at-time" hidden></div>
+        </div>
+        <div id="axis"></div>
+    </div>
+    <div id="timeline" role="group" aria-label="Event timeline" hidden></div>
+    <div id="scope-tools">
+        <p id="scope-help" class="muted">Click to seek. Drag or use Shift + arrows to mark a span. Repeat loops the selection.</p>
+        <output id="bounds" hidden></output>
+        <div class="edits">
+            <button id="zoom" disabled>Zoom in</button>
+            <button id="clear" disabled>Reset</button>
+            <label>Range <select id="range" aria-label="Spectrogram contrast range"><option value="50">50 dB</option><option value="70" selected>70 dB</option><option value="90">90 dB</option></select></label>
+        </div>
+    </div>
+    <details>
+        <summary>Frequency readings</summary>
+        <p class="muted" id="method"></p>
+        <div id="bands"></div>
+    </details>
+</section>
 <main>
 <section>
     <div class="top">
@@ -143,25 +183,29 @@ footer .row {flex-wrap:wrap; gap:8px}
     <div id="tracks"></div>
     <footer>
         <div class="row"><b id="current" aria-live="polite"></b><div class="links"><a id="wav" download>Save WAV</a><a id="picture">Open analysis</a></div></div>
-        <p class="muted" style="margin-top:8px">Bars show momentary loudness on the same −70 to 0 LUFS scale. Solos omit shared echo and the final limiter.</p>
+        <p class="muted" style="margin-top:8px">Bars show momentary loudness on the same −70 to 0 LUFS scale. <span id="solos-note">Solos omit shared echo and the final limiter.</span></p>
     </footer>
 </section>
 <aside>
     <div class="top">
-        <h2>Cue checks</h2>
-        <p class="muted">Select a cue to hear it in the mix. Each bar estimates how much comes through. The tick marks the minimum.</p>
+        <h2 id="cue-title">Cues and layers</h2>
+        <p class="muted">Select a row to listen. Each bar estimates how much comes through. <span id="minimum">The tick marks the minimum.</span></p>
     </div>
     <div id="cues"></div>
 </aside>
 </main>
+<!-- audio -->
 <script type="application/json" id="data">__THRUM_AUDITION__</script>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
 const data = JSON.parse(byId('data').textContent);
-const sound = byId('sound'), seek = byId('seek');
+/* player.js */
+const sound = player(byId('sound')), seek = byId('seek');
 const duration = data.tracks[0].seconds;
-const label = key => key === 'mix' ? 'Full mix' : key[0].toUpperCase()+key.slice(1).replace(/[-_]/g,' ');
+const timeScale = duration < .1 ? 1000 : 1, unit = timeScale===1000 ? 'ms' : 's';
+const stamp = (t, digits) => (t*timeScale).toFixed(digits);
+const label = key => key === 'mix' ? (data.recording ? 'Recording' : 'Full mix') : key[0].toUpperCase()+key.slice(1).replace(/[-_]/g,' ');
 const number = x => Number.isFinite(x) ? x.toFixed(1) : '—';
 const pct = x => Math.round(x * 100) + '%';
 const add = (parent, tag, text='', cls='') => {
@@ -171,25 +215,35 @@ const add = (parent, tag, text='', cls='') => {
     parent.append(node);
     return node;
 };
-const cues = Object.entries(data.cues || {}).sort((a,b) => a[1].first_second-b[1].first_second);
+const checks = Object.entries(data.cues || {});
+const groups = Object.entries(data.groups || {}).filter(([key])=>/^(cue|layer):/.test(key));
+const cues = (checks.length ? checks : groups).sort((a,b) => a[1].first_second-b[1].first_second);
 const buttons = [];
 let chosen = -1, desired = 0, pending = false;
-byId('name').textContent = data.name[0].toUpperCase()+data.name.slice(1).replace(/[-_]/g,' ');
+byId('name').textContent = data.recording ? data.name : data.name[0].toUpperCase()+data.name.slice(1).replace(/[-_]/g,' ');
 document.title = byId('name').textContent + ' · Thrum audio';
 byId('theme').onchange = e => document.documentElement.style.colorScheme = e.target.value;
-byId('result').textContent = data.faults.length
-    ? 'Needs attention' : ['Checks passed', data.tracks.length>1 ? (data.tracks.length-1)+' solo'+(data.tracks.length>2?'s':'') : 'Full mix'].join(' · ');
-if (data.faults.length) {
+const notices = data.recording ? data.diagnostics || [] : data.faults;
+const soloCount = data.tracks.length - 1;
+const review = soloCount ? soloCount+' solo'+(soloCount===1?'':'s') : 'Full mix';
+byId('result').textContent = data.recording ? 'File preview' : 'Checks passed · '+review;
+if (notices.length) {
+    byId('result').textContent = data.recording ? 'File preview · Check recording' : 'Needs attention';
     byId('result').className = 'warn';
     byId('faults').hidden = false;
-    for (const issue of data.faults) add(byId('faults'),'li',issue);
+    for (const issue of notices) add(byId('faults'),'li',issue);
 }
 if (!cues.length) {
     document.querySelector('aside').hidden = true;
     document.querySelector('main').className = 'single';
 }
-if (data.tracks.length===1) byId('hint').textContent = 'Press Space to play or pause.';
-for (let i=0; i<=4; i++) add(byId('ticks'),'span',Number((duration*i/4).toFixed(2))+'s');
+if (checks.length) byId('cue-title').textContent = 'Cue checks';
+byId('minimum').hidden = !checks.length;
+if (data.tracks.length===1) {
+    byId('hint').textContent = 'Press Space to play or pause.';
+    byId('solos-note').hidden = true;
+}
+for (let i=0; i<=4; i++) add(byId('ticks'),'span',Number(stamp(duration*i/4,3))+unit);
 function graph(parent, levels) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns,'svg'), path = document.createElementNS(ns,'path');
@@ -207,7 +261,7 @@ data.tracks.forEach((track,i) => {
     buttons.push(row);
     const title = add(row,'span');
     add(title,'b',label(track.stem));
-    add(title,'small',track.selector || 'All sources','solo');
+    add(title,'small',track.selector || (data.recording ? '48 kHz preview' : 'All sources'),'solo');
     graph(add(row,'span','','graph'),track.levels||[]);
     add(row,'strong',number(track.lufs));
     add(row,'strong',number(track.peak));
@@ -221,21 +275,30 @@ for (const [name,cue] of cues) {
     add(line,'span',pct(cue.through));
     const gauge = add(button,'span','','gauge');
     add(gauge,'i').style.width = pct(cue.through);
-    add(gauge,'em').style.left = pct(cue.min_through);
+    if (Number.isFinite(cue.min_through)) add(gauge,'em').style.left = pct(cue.min_through);
     if (cue.through < cue.min_through) {
         button.classList.add('warn');
         add(button,'small','Below minimum of '+pct(cue.min_through));
     }
-    const at = cue.first_second;
-    const when = Number.isFinite(at) ? at.toFixed(2)+'s' : 'Full mix';
+    const at = cue.position ?? (cue.first_second-(data.tracks[0].spectrum?.from||0));
+    const when = Number.isFinite(at) ? stamp(at,2)+unit : 'Full mix';
     const masker = cue.hidden_by?.[0];
     add(button,'small',when+' · '+(masker?'Masked by '+masker:'No dominant masker'));
-    button.setAttribute('aria-label',button.innerText+', minimum '+pct(cue.min_through)+', play in mix');
-    button.onclick = () => { select(0,Math.max(0,(at||0)-.35)); play(); };
+    const threshold = Number.isFinite(cue.min_through) ? ', minimum '+pct(cue.min_through) : '';
+    button.setAttribute('aria-label',button.innerText+threshold+', play in mix');
+    button.onclick = () => {
+        scope.reset();
+        select(0,Math.max(0,(at||0)-.35));
+        play();
+        byId('grid').focus({preventScroll:true});
+        byId('spectrum').scrollIntoView({block:'center'});
+    };
 }
 function progress(t) {
+    scope.move(t);
     seek.value = t;
-    byId('time').textContent = t.toFixed(1)+' / '+duration.toFixed(1)+' s';
+    const digits = timeScale===1000 ? 2 : duration<1 ? 3 : 1;
+    byId('time').textContent = stamp(t,digits)+' / '+stamp(duration,digits)+' '+unit;
     document.documentElement.style.setProperty('--pos', 100*t/duration+'%');
 }
 function jump(t) {
@@ -245,6 +308,7 @@ function jump(t) {
 }
 function play() {
     byId('error').textContent = '';
+    if (!pending) scope.beforePlay();
     sound.play().catch(e => {
         if (e.name !== 'AbortError') byId('error').textContent = 'Could not play this recording. Keep the WAVs beside this page and press Play.';
     });
@@ -253,6 +317,7 @@ function select(i,t=pending?desired:sound.currentTime) {
     if (chosen === i) { jump(t); return; }
     const resume = chosen>=0 && !sound.paused;
     chosen = i;
+    scope.source(i);
     const stem = data.tracks[i].stem;
     buttons.forEach((b,j) => b.setAttribute('aria-pressed',j===i));
     byId('wav').href = stem+'.wav';
@@ -265,31 +330,45 @@ function select(i,t=pending?desired:sound.currentTime) {
     progress(t);
     if (resume) play();
 }
+let animation = 0;
 function update() {
     byId('verb').textContent = sound.paused ? 'Play' : 'Pause';
     byId('play').firstElementChild.textContent = sound.paused ? '▶' : 'Ⅱ';
+    cancelAnimationFrame(animation);
+    if (!sound.paused) animation = requestAnimationFrame(advance);
+}
+function advance() {
+    if (!pending) {
+        scope.advance(sound.currentTime);
+        progress(sound.currentTime);
+    }
+    if (!sound.paused) animation = requestAnimationFrame(advance);
 }
 sound.onloadedmetadata = () => { pending=false; jump(Math.min(desired,sound.duration)); };
 sound.onerror = () => { byId('error').textContent = 'Recording unavailable. Keep the WAVs beside this page.'; };
-sound.onplay = sound.onpause = sound.onended = update;
-sound.ontimeupdate = () => { if (!pending) progress(sound.currentTime); };
+sound.onplay = sound.onpause = update;
+sound.onended = () => { if (!scope.restart()) update(); };
+sound.ontimeupdate = () => {
+    if (!pending && (sound.paused || document.hidden)) progress(sound.currentTime);
+};
 sound.volume = Number(byId('level').value);
 seek.max = duration;
-seek.oninput = () => jump(Number(seek.value));
+seek.step = Math.min(.01,Math.max(1/48000,duration/500));
+seek.oninput = () => { const t = Number(seek.value); scope.reveal(t); jump(t); };
 byId('level').oninput = e => sound.volume = Number(e.target.value);
-byId('repeat').onclick = () => {
-    sound.loop = !sound.loop;
-    byId('repeat').setAttribute('aria-pressed',sound.loop);
-};
-byId('start').onclick = () => jump(0);
+byId('repeat').onclick = () => scope.toggleRepeat();
+byId('start').onclick = () => { scope.reset(); jump(0); };
 byId('play').onclick = () => sound.paused ? play() : sound.pause();
 document.addEventListener('keydown', e => {
     if (e.code==='Space' && !e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey &&
-        !e.target.closest('button,input,select,a')) {
+        (!e.target.closest('button,input,select,a,summary') ||
+            e.target.closest('.track,.cue,#timeline button,#bands button'))) {
         e.preventDefault();
         byId('play').click();
     }
 });
+/* timeline.js */
+/* spectrum.js */
 select(0,0);
 </script>
 </html>
