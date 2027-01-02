@@ -24,6 +24,7 @@ pub fn print_root_help(ui: &Ui) {
             ("status", "Live snapshot of services, RunPod GPU lease, submodules & projects"),
             ("doctor [--fix]", "Audit toolchains, Git LFS, .githooks, skills & .env health"),
             ("setup [--shell]", "Initialize studio workspace & dynamic <TAB> shell autocomplete"),
+            ("audio <brief.json>", "Check clips, audition a route and isolate sound layers"),
             ("assets [cmd|id]", "Browse, search & inspect verified 3D kits in assets/"),
         ],
     );
@@ -152,6 +153,17 @@ pub fn print_subcommand_help(ui: &Ui, cmd: &str) -> bool {
             example(ui, "Set up workspace and enable dynamic <TAB> completions", "./thrum setup --shell");
             example(ui, "Activate completions in current shell without editing files", "eval \"$(./thrum init zsh)\"");
             println!();
+            true
+        }
+        "audio" => {
+            header(ui, "thrum audio", "Check local recordings and Thrum captures with the engine listener");
+            println!("  thrum audio <brief.json> [--render] [--json]\n");
+            println!("  Paths are relative to the brief. Each capture comes from thrum listen.");
+            println!("  With --render, auditions run the game beside the brief and save mixes");
+            println!("  and solos in new folders under target/audio. Only run trusted games.");
+            println!("  Open listen.html in each folder to compare sources and jump to cues.");
+            println!("  Exit 1 means a file or mix failed. See README.md for the brief format.");
+            println!(r#"  {{"clips":[{{"path":"wind.wav","looped":true,"origin":"field","license":"own"}}],"captures":[{{"path":"race.wav","require":{{"sounds/horn":0.55}}}}]}}"#);
             true
         }
         "assets" => {

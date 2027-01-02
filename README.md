@@ -71,6 +71,91 @@ eval "$(./ws env)"
 
 ---
 
+## Review a soundscape
+
+Start with the engine's [six-second motor and road audition](engine/book/sound.md#drive-a-soundscape-from-play).
+From the Studio root, `./thrum listen projects/my-game/assets/sounds/idle.standin.ron --out target/idle.wav`
+previews one recording. Use a fresh WAV name outside the asset tree. In the game folder, run the engine's
+`thrum listen --for 6 --out target/race.wav` for the whole mix. A plan or replay can drive the same route
+after each edit. The original WAV carries its report, which other audio editors can strip.
+
+Keep a brief such as `projects/my-game/audio.json` beside the game. Choose limits for this route and the
+cues a player must hear. The following example checks a loop and a captured race.
+
+```json
+{
+  "clips": [
+    {"path":"assets/sounds/idle.standin.ron","origin":"Thrum Motor","license":"project prototype","channels":1,"looped":true}
+  ],
+  "max_cooked_bytes": 400000,
+  "captures": [
+    {"path":"target/race.wav","require":{"sounds/pull":0.35,"sounds/roll":0.5,"sounds/slide":0.6},
+     "min_lufs":-23,"max_lufs":-16,"max_peak_dbtp":-1}
+  ]
+}
+```
+
+Run `./thrum audio projects/my-game/audio.json --json` from Studio. Paths inside the brief are relative
+to the brief. The command calls the engine listener offline for each file and writes no previews. Use
+`THRUM_BIN` to select a matching engine build when several are available.
+
+- **Clips** can be WAV, Ogg Vorbis or `.standin.ron`. Supply the origin and license for each. Studio checks
+  that you recorded them, without verifying rights. It reports recording faults and checks seams for
+  entries marked `looped`. Clips shorter than 20 ms cannot be checked for a seam.
+  Add `channels` to expect mono (1) or stereo (2). The optional `max_cooked_bytes` caps the sum of
+  all listed sound effects at 48 kHz, including each product header. List each clip once.
+  The JSON response gives per-clip sizes and the total in `bank.cooked_bytes`. A missing size
+  fails a budget check. Streamed music, runtime buffers and the rest of the game have separate costs.
+- **Captures** are full mixes. Each `require` value is the minimum audible share, from 0 to 1, for a
+  catalog name. Zero still requires the cue to occur. A failure names the strongest masker if known.
+  Optional `min_lufs`, `max_lufs` and `max_peak_dbtp` check the mix. Going over full scale before limiting
+  fails even when the final peak passes. Use `--only` for diagnosis, then recapture the full mix.
+
+### Record a route and its solos
+
+For an automated audition, put the brief next to the game's `Cargo.toml`. This example runs the SDK
+motor scene, saves the whole mix and isolates the motor of source zero and all the tyres.
+
+```json
+{
+  "auditions": [
+    {
+      "name": "launch",
+      "seconds": 6,
+      "solos": {"motor":"layer[0]:drive", "tyres":"layer:tyres"},
+      "require": {"sounds/pull":0.35, "sounds/roll":0.5, "sounds/slide":0.6},
+      "min_lufs": -23, "max_lufs": -16, "max_peak_dbtp": -1
+    }
+  ]
+}
+```
+
+Run `./thrum audio projects/my-game/audio.json --render --json` from Studio. **Use `--render` only with
+a trusted game.** It runs the game beside the brief. Each audition gets a fresh folder such as
+`target/audio/launch/` or `target/audio/launch-2/`, with `mix.wav`, `motor.wav`, `tyres.wav` and
+the listening pictures. The command checks the full mix against the same limits as a capture.
+It fails a missing or silent solo or a mismatch in duration.
+
+Open `listen.html` in the output folder to hear the results offline. Choose a row to change sources
+at the same point in the route. Select a cue to hear the full mix just before its first play.
+The bars beside sources show momentary loudness. Cue bars show the engine's estimate of audible
+share, with each minimum marked. Use them to pick moments to listen to. Keep the WAV and PNG
+files beside the page. The JSON result lists the page paths in `pages` and the cue times in
+`files[].metrics.cues[name].first_second`.
+
+- Choose one of `seconds` (1 to 60), `plan` (input plan file), `replay` (recording file) or `take`
+  (ID or label). An optional `scene` selects the starting scene.
+- Give auditions and solos short names using lowercase letters, digits, hyphens or underscores.
+  Reserve `mix` for the whole mix. Solo selectors take the same names as `thrum listen --only`.
+  Each solo reruns the route. Use repeatable input and clocks. Solos leave out the shared echo
+  and final limiter, so adding them together can differ from the mix.
+- A brief can combine `clips`, `captures` and `auditions`. Only `auditions` need `--render`.
+  Exit 0 means all files passed, 1 means a file or measurement failed, and 2 means the brief
+  or command needs correction. In JSON, check `ok`, `bank.fault` and each file's `faults` and
+  `metrics`. Omit `--json` for a short per-file report.
+
+---
+
 ## AI Agent Onboarding (Project-Local, Zero Global Pollution)
 
 Open **Claude Code**, **Codex**, or **Antigravity** directly in `thrum-studio/` — nothing is written to `~/.claude/`,

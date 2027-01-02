@@ -13,6 +13,7 @@ pub const TOP_LEVEL_COMMANDS: &[(&str, &str)] = &[
     ("status", "Inspect running studio services, RunPod GPU lease, submodules & projects"),
     ("doctor", "Audit toolchains, LFS payloads, hooks, skills & .env health"),
     ("setup", "Initialize studio workspace & install dynamic <TAB> shell autocomplete"),
+    ("audio", "Check clips, audition a route and isolate sound layers from a JSON brief"),
     ("assets", "Search, list & inspect verified 3D asset kits in assets/"),
     // Studio authoring & contributor bridges
     ("world", "Run Landscapes / Grove terrain, blueprint, query, edit & preview commands"),
@@ -348,6 +349,10 @@ fn compute_candidates(
             ("--view".into(), "Sculpt Inspector camera angle".into()),
             ("--project".into(), "Target game project for world preview".into()),
             ("--json".into(), "Output structured JSON receipt".into()),
+        ],
+        "audio" => vec![
+            ("--render".into(), "Run the game beside the brief to capture mixes and solos".into()),
+            ("--json".into(), "Emit file paths, measurements and faults".into()),
         ],
         "assets" => {
             let third = words.get(2).map(String::as_str).unwrap_or("");

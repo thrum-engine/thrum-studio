@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Thrum audio</title>
+<style>
+:root {
+    color-scheme:light dark;
+    --paper:light-dark(#f3f4f0,#131816); --surface:light-dark(#fff,#1d2321);
+    --ink:light-dark(#172822,#f1f5ee); --dim:light-dark(#53645d,#b3c2b9);
+    --rule:light-dark(#dce2dc,#394540); --active:light-dark(#e2f5ee,#163e34);
+    --green:light-dark(#00664e,#78e4bb); --warn:light-dark(#993f00,#ffbc78);
+    --cursor:light-dark(#974300,#ffbe6e); --pos:0%;
+    font:15px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+* {box-sizing:border-box}
+body {margin:0 auto; max-width:1420px; padding:24px clamp(14px,4vw,60px); background:var(--paper); color:var(--ink)}
+button,input,select {font:inherit; margin:0; color:inherit; accent-color:var(--green)}
+button,select,a,input[type=range] {cursor:pointer; touch-action:manipulation}
+button {border:0; background:none; padding:0}
+button:hover,a:hover {color:var(--green)}
+:focus-visible {outline:3px solid var(--cursor); outline-offset:2px; position:relative; z-index:2}
+h1,h2,p {margin:0}
+h1 {font-size:clamp(28px,3vw,40px); line-height:1.15; letter-spacing:-.04em; overflow-wrap:anywhere}
+h2 {font-size:17px; line-height:1.3; letter-spacing:-.02em}
+a {color:var(--green); text-underline-offset:3px}
+small,.muted {color:var(--dim); font-size:13px}
+small {display:block; overflow-wrap:anywhere}
+header,.row,.transport,.links,.brand {display:flex; align-items:center; gap:14px}
+header,.row {justify-content:space-between}
+header {padding-bottom:17px; border-bottom:1px solid var(--rule)}
+.brand {gap:9px; font-size:17px; letter-spacing:-.04em; font-weight:740}
+.brand svg {color:var(--green)}
+.brand span {font-weight:460; color:var(--dim); letter-spacing:0; font-size:14px}
+select {padding:6px; background:var(--surface); border-radius:6px; border:1px solid var(--rule); font-size:13px}
+#title {margin:24px 0 20px; flex-wrap:wrap}
+#result {font-weight:620; font-size:14px; color:var(--green)}
+#result.warn,.warn,#error {color:var(--warn)}
+.transport {padding:14px 18px; border-radius:12px; background:var(--surface); border:1px solid var(--rule); flex-wrap:wrap}
+@media (min-height:600px) {
+    :root {scroll-padding-top:150px}
+    .transport {position:sticky; top:8px; z-index:3}
+}
+.transport button {min-height:44px; min-width:44px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:8px}
+.transport #play {background:var(--green); color:var(--surface); min-width:100px; font-weight:670}
+#play:hover {filter:brightness(.92)}
+#repeat[aria-pressed=true] {background:var(--active); color:var(--green)}
+#repeat {font-size:14px; padding:0 10px}
+#time {white-space:nowrap; font:14px ui-monospace,monospace}
+#seek {min-width:100px; flex:1 1 120px; height:36px}
+#level {width:90px; height:36px}
+.volume {display:flex; gap:10px; align-items:center}
+main {display:grid; grid-template-columns:minmax(0,1fr) minmax(335px,30%); gap:22px; align-items:start; margin:22px 0}
+main.single {grid-template-columns:1fr}
+section,aside {background:var(--surface); border:1px solid var(--rule); border-radius:12px; min-width:0}
+.top {padding:16px 18px}
+.top p {margin-top:5px}
+.track {display:grid; grid-template-columns:minmax(124px,23%) minmax(40px,1fr) 62px 65px; width:100%; align-items:center; gap:10px; padding:11px 18px; text-align:left; border-top:1px solid var(--rule)}
+.track b {overflow-wrap:anywhere; font-size:15px}
+.track strong {text-align:right; font-size:14px; font-weight:570}
+.track .solo {font:12px/1.5 ui-monospace,monospace; margin-top:3px}
+.track[aria-pressed=true] {background:var(--active); color:var(--green); box-shadow:inset 4px 0 var(--green)}
+.track[aria-pressed=false]:hover,.cue:hover {background:var(--paper)}
+.graph {position:relative; display:block; height:44px; background:repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 25%)}
+.graph svg {width:100%; height:100%; display:block; color:var(--dim)}
+[aria-pressed=true] .graph svg {color:var(--green)}
+.graph::after {position:absolute; content:""; top:-2px; bottom:-2px; width:2px; left:var(--pos); background:var(--cursor)}
+.scale {padding-block:7px; color:var(--dim); font-size:12px; font-weight:560}
+.scale span:nth-last-child(-n+2) {text-align:right}
+#ticks {display:flex; justify-content:space-between; font-weight:480}
+footer {padding:13px 18px; border-top:1px solid var(--rule); font-size:13px; overflow-wrap:anywhere}
+footer .row {flex-wrap:wrap; gap:8px}
+.links {gap:16px}
+.cue {display:block; width:100%; padding:10px 18px 12px; text-align:left; border-top:1px solid var(--rule)}
+.cue .row {font-weight:600; font-size:14px; gap:8px}
+.cue .row span:first-child {min-width:0; overflow-wrap:anywhere}
+.cue small {font-size:12px; margin-top:5px}
+.gauge {display:block; position:relative; height:5px; background:var(--rule); margin-top:7px; border-radius:2px}
+.gauge i {display:block; height:100%; background:var(--green); border-radius:inherit}
+.warn .gauge i {background:var(--warn)}
+.gauge em {position:absolute; width:2px; background:var(--ink); height:11px; top:-3px}
+#faults,#error:not(:empty) {padding:12px 20px; margin:12px 0; border-left:3px solid var(--warn); background:var(--surface); overflow-wrap:anywhere}
+#faults li {margin-left:14px}
+[hidden] {display:none!important}
+@media (max-width:1070px) {
+    main {grid-template-columns:1fr}
+    #cues {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+}
+@media (max-width:740px) {
+    .transport {gap:6px; padding:10px}
+    #seek {order:4; flex-basis:100%}
+    .volume {margin-left:auto}
+    #level {width:65px}
+    #time {font-size:12px}
+    .track {grid-template-columns:minmax(90px,31%) minmax(40px,1fr) 45px 47px; gap:6px; padding-inline:11px}
+    .track b,.track strong {font-size:13px}
+    .track .solo {font-size:11px}
+    #ticks span:nth-child(even) {display:none}
+    #title {gap:8px; margin-block:18px}
+}
+@media (max-width:490px) {
+    body {padding:14px 10px}
+    .transport #play {min-width:76px}
+    .transport #repeat {padding-inline:3px}
+    .track .solo {font-family:system-ui,sans-serif}
+    .volume {order:5}
+    #seek {flex-basis:50%}
+    .top,footer,.cue {padding-inline:12px}
+    main {margin:14px 0; gap:14px}
+}
+</style>
+<header>
+    <div class="brand">
+        <svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 9v6M8 5v14M13 2v20M18 7v10M23 10v4"/>
+        </svg>
+        Thrum <span>Audio review</span>
+    </div>
+    <select aria-label="Appearance" id="theme"><option value="light dark">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+</header>
+<div id="title" class="row"><h1 id="name"></h1><p id="result"></p></div>
+<ul id="faults" hidden></ul>
+<div class="transport">
+    <button id="play"><span aria-hidden="true">▶</span> <span id="verb">Play</span></button>
+    <button id="start" aria-label="Back to start">
+        <svg width="19" height="18" viewBox="0 0 19 18" fill="currentColor" aria-hidden="true"><path d="M2 2h2v14H2zm14 0v14L5 9z"/></svg>
+    </button>
+    <output id="time" aria-live="off"></output>
+    <input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Playback position">
+    <button id="repeat" aria-pressed="false">Repeat</button>
+    <label class="volume"><span class="muted">Volume</span><input id="level" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+</div>
+<audio id="sound" preload="auto"></audio>
+<p id="error" role="alert"></p>
+<main>
+<section>
+    <div class="top">
+        <h2>Listen</h2>
+        <p id="hint" class="muted">Choose a row to switch at the current time. Press Space to play or pause.</p>
+    </div>
+    <div class="track scale" aria-hidden="true"><span>Source</span><span id="ticks"></span><span>LUFS</span><span>dBTP</span></div>
+    <div id="tracks"></div>
+    <footer>
+        <div class="row"><b id="current" aria-live="polite"></b><div class="links"><a id="wav" download>Save WAV</a><a id="picture">Open analysis</a></div></div>
+        <p class="muted" style="margin-top:8px">Bars show momentary loudness on the same −70 to 0 LUFS scale. Solos omit shared echo and the final limiter.</p>
+    </footer>
+</section>
+<aside>
+    <div class="top">
+        <h2>Cue checks</h2>
+        <p class="muted">Select a cue to hear it in the mix. Each bar estimates how much comes through. The tick marks the minimum.</p>
+    </div>
+    <div id="cues"></div>
+</aside>
+</main>
+<script type="application/json" id="data">__THRUM_AUDITION__</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const data = JSON.parse(byId('data').textContent);
+const sound = byId('sound'), seek = byId('seek');
+const duration = data.tracks[0].seconds;
+const label = key => key === 'mix' ? 'Full mix' : key[0].toUpperCase()+key.slice(1).replace(/[-_]/g,' ');
+const number = x => Number.isFinite(x) ? x.toFixed(1) : '—';
+const pct = x => Math.round(x * 100) + '%';
+const add = (parent, tag, text='', cls='') => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (cls) node.className = cls;
+    parent.append(node);
+    return node;
+};
+const cues = Object.entries(data.cues || {}).sort((a,b) => a[1].first_second-b[1].first_second);
+const buttons = [];
+let chosen = -1, desired = 0, pending = false;
+byId('name').textContent = data.name[0].toUpperCase()+data.name.slice(1).replace(/[-_]/g,' ');
+document.title = byId('name').textContent + ' · Thrum audio';
+byId('theme').onchange = e => document.documentElement.style.colorScheme = e.target.value;
+byId('result').textContent = data.faults.length
+    ? 'Needs attention' : ['Checks passed', data.tracks.length>1 ? (data.tracks.length-1)+' solo'+(data.tracks.length>2?'s':'') : 'Full mix'].join(' · ');
+if (data.faults.length) {
+    byId('result').className = 'warn';
+    byId('faults').hidden = false;
+    for (const issue of data.faults) add(byId('faults'),'li',issue);
+}
+if (!cues.length) {
+    document.querySelector('aside').hidden = true;
+    document.querySelector('main').className = 'single';
+}
+if (data.tracks.length===1) byId('hint').textContent = 'Press Space to play or pause.';
+for (let i=0; i<=4; i++) add(byId('ticks'),'span',Number((duration*i/4).toFixed(2))+'s');
+function graph(parent, levels) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns,'svg'), path = document.createElementNS(ns,'path');
+    svg.setAttribute('viewBox','0 0 '+Math.max(1,levels.length)+' 70');
+    svg.setAttribute('preserveAspectRatio','none');
+    svg.setAttribute('aria-hidden','true');
+    path.setAttribute('stroke','currentColor');
+    path.setAttribute('stroke-width','.78');
+    path.setAttribute('d',levels.map((level,i) => 'M'+(i+.5)+' 70V'+Math.max(0,Math.min(70,-level)).toFixed(1)).join(''));
+    svg.append(path);
+    parent.append(svg);
+}
+data.tracks.forEach((track,i) => {
+    const row = add(byId('tracks'),'button','','track');
+    buttons.push(row);
+    const title = add(row,'span');
+    add(title,'b',label(track.stem));
+    add(title,'small',track.selector || 'All sources','solo');
+    graph(add(row,'span','','graph'),track.levels||[]);
+    add(row,'strong',number(track.lufs));
+    add(row,'strong',number(track.peak));
+    row.setAttribute('aria-label', label(track.stem)+', '+number(track.lufs)+' LUFS, '+number(track.peak)+' dBTP');
+    row.onclick = () => select(i);
+});
+for (const [name,cue] of cues) {
+    const button = add(byId('cues'),'button','','cue');
+    const line = add(button,'span','','row');
+    add(line,'span',name);
+    add(line,'span',pct(cue.through));
+    const gauge = add(button,'span','','gauge');
+    add(gauge,'i').style.width = pct(cue.through);
+    add(gauge,'em').style.left = pct(cue.min_through);
+    if (cue.through < cue.min_through) {
+        button.classList.add('warn');
+        add(button,'small','Below minimum of '+pct(cue.min_through));
+    }
+    const at = cue.first_second;
+    const when = Number.isFinite(at) ? at.toFixed(2)+'s' : 'Full mix';
+    const masker = cue.hidden_by?.[0];
+    add(button,'small',when+' · '+(masker?'Masked by '+masker:'No dominant masker'));
+    button.setAttribute('aria-label',button.innerText+', minimum '+pct(cue.min_through)+', play in mix');
+    button.onclick = () => { select(0,Math.max(0,(at||0)-.35)); play(); };
+}
+function progress(t) {
+    seek.value = t;
+    byId('time').textContent = t.toFixed(1)+' / '+duration.toFixed(1)+' s';
+    document.documentElement.style.setProperty('--pos', 100*t/duration+'%');
+}
+function jump(t) {
+    desired = t;
+    if (sound.readyState) sound.currentTime = t;
+    progress(t);
+}
+function play() {
+    byId('error').textContent = '';
+    sound.play().catch(e => {
+        if (e.name !== 'AbortError') byId('error').textContent = 'Could not play this recording. Keep the WAVs beside this page and press Play.';
+    });
+}
+function select(i,t=pending?desired:sound.currentTime) {
+    if (chosen === i) { jump(t); return; }
+    const resume = chosen>=0 && !sound.paused;
+    chosen = i;
+    const stem = data.tracks[i].stem;
+    buttons.forEach((b,j) => b.setAttribute('aria-pressed',j===i));
+    byId('wav').href = stem+'.wav';
+    byId('picture').href = stem+'.listen.png';
+    byId('current').textContent = label(stem);
+    byId('error').textContent = '';
+    pending = true;
+    desired = t;
+    sound.src = stem+'.wav';
+    progress(t);
+    if (resume) play();
+}
+function update() {
+    byId('verb').textContent = sound.paused ? 'Play' : 'Pause';
+    byId('play').firstElementChild.textContent = sound.paused ? '▶' : 'Ⅱ';
+}
+sound.onloadedmetadata = () => { pending=false; jump(Math.min(desired,sound.duration)); };
+sound.onerror = () => { byId('error').textContent = 'Recording unavailable. Keep the WAVs beside this page.'; };
+sound.onplay = sound.onpause = sound.onended = update;
+sound.ontimeupdate = () => { if (!pending) progress(sound.currentTime); };
+sound.volume = Number(byId('level').value);
+seek.max = duration;
+seek.oninput = () => jump(Number(seek.value));
+byId('level').oninput = e => sound.volume = Number(e.target.value);
+byId('repeat').onclick = () => {
+    sound.loop = !sound.loop;
+    byId('repeat').setAttribute('aria-pressed',sound.loop);
+};
+byId('start').onclick = () => jump(0);
+byId('play').onclick = () => sound.paused ? play() : sound.pause();
+document.addEventListener('keydown', e => {
+    if (e.code==='Space' && !e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey &&
+        !e.target.closest('button,input,select,a')) {
+        e.preventDefault();
+        byId('play').click();
+    }
+});
+select(0,0);
+</script>
+</html>

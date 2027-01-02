@@ -1,6 +1,7 @@
 //! `thrum-studio` unified CLI front door.
 
 mod assets;
+mod audio;
 mod bridges;
 mod complete;
 mod doctor;
@@ -132,6 +133,7 @@ fn main() -> ExitCode {
         "status" => require_studio(&ws).and_then(|w| status::run_status(w, &ui)),
         "doctor" => require_studio(&ws).and_then(|w| doctor::execute(w, &ui, rest)),
         "setup" => require_studio(&ws).and_then(|w| setup::execute(w, &ui, rest)),
+        "audio" => require_studio(&ws).and_then(|w| audio::execute(w, &ui, rest)),
         "assets" | "asset" => require_studio(&ws).and_then(|w| assets::execute(w, &ui, rest)),
         "init" => require_studio(&ws).and_then(|w| complete::run_init(w, &ui, rest)),
         "completions" | "completion" => {
