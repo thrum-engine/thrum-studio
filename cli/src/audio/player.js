@@ -5,6 +5,8 @@ function player(native) {
     if (!window.AudioContext || !window.AudioBuffer || !window.DecompressionStream ||
             !sources.every(Boolean)) return native;
     const rate = 48000;
+    // Load both takes before the first A/B switch. A large bank of solos still decodes one at a time.
+    const takes = data.comparison ? Promise.all(sources.map(decode)) : null;
     const snapped = t => Math.max(0, Math.round(t*rate))/rate;
     let context, gain, node, buffer, loading=0;
     let paused=true, level=1, region=null, offset=0, started=0;
@@ -84,7 +86,8 @@ function player(native) {
             stop();
             buffer=null; paused=true; offset=0;
             const i=data.tracks.findIndex(t=>t.stem+'.wav'===file);
-            decode(sources[i]).then(result=>{
+            const next=takes ? takes.then(pair=>pair[i]) : decode(sources[i]);
+            next.then(result=>{
                 if (loading!==id) return;
                 buffer=result;
                 this.onloadedmetadata();

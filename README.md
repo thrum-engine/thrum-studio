@@ -180,6 +180,21 @@ four seconds. Loop that span and switch between **Door**, **Air** and **Full mix
 two levels and repeat to check the fix. Use the estimate to decide where to listen, then judge
 whether a player would notice the door.
 
+Compare the quiet and restored renders on one spectrogram. If you started with a clean template
+and ran those three passes, use
+
+```sh
+./thrum audio --compare projects/bellhouse/target/audio/bellhouse-2/mix.wav \
+  projects/bellhouse/target/audio/bellhouse-3/mix.wav --json
+```
+
+Choose **cue:door**. Press **A** and **B** to switch takes at the same instant, even during a loop.
+The files line up at the start and keep their original levels. Use the same route and duration.
+Any two recordings with the same frame count after conversion to 48 kHz work. Thrum captures
+also show changes in named cues and layers. In JSON, `comparison.loudness_lu`, `peak_db` and
+`groups[name].change` give B minus A. Group changes use fractions. A missing cue has a null
+share and change. `before_at` and `after_at` are seconds into the respective files.
+
 ### Check a bank and a saved mix
 
 After the first render, save the following as `projects/bellhouse/bank.json` and run

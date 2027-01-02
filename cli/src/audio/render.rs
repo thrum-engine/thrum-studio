@@ -11,7 +11,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{check_capture, listen, page, Checks, Review};
-use crate::ui::{Refusal, Ui, EXIT_OK};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -149,7 +148,7 @@ impl Audition {
             });
         }
         let path = folder.join("listen.html");
-        match page::write(&path, &self.name, tracks, &review.rows[start..]) {
+        match page::write(&path, &self.name, tracks, &review.rows[start..], None) {
             Ok(()) => {
                 if !review.ui.json {
                     println!("Listen  {}", path.display());
@@ -179,61 +178,7 @@ fn check_solo(doc: &Value, selector: &str, seconds: f64, faults: &mut Vec<String
     json!({"solo":selector,"seconds":report["seconds"],"lufs":report["loudness"],"peak_dbtp":report["peak"],"bands":doc["spectrogram"]["bands"]})
 }
 
-/// Inspect a single local file without executing any game, writing beside it or modifying it.
-pub(super) fn inspect_file(engine: &Path, file: &Path, ui: &Ui) -> Result<u8, Refusal> {
-    let bad =
-        |error: String| Refusal::runtime("audio-file", format!("{}: {error}", file.display()));
-    let input = file.canonicalize().map_err(|e| bad(e.to_string()))?;
-    if !input.is_file() {
-        return Err(bad("supply a regular file".into()));
-    }
-    let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let here = std::env::current_dir().map_err(|e| bad(e.to_string()))?;
-    let folder = fresh(&here, "recording").map_err(|e| bad(e.to_string()))?;
-    let preview = folder.join("mix.wav");
-    let mut command = Command::new(engine);
-    command
-        .arg("listen")
-        .arg(input)
-        .args(["--spectrogram", "--out"])
-        .arg(&preview);
-    let doc = listen(command).map_err(|e| {
-        // Only remove an empty directory on failure.
-        let _ = fs::remove_dir(&folder);
-        bad(e)
-    })?;
-    let report = &doc["report"];
-    let row = json!({"path":file,"preview":preview,"metrics":{
-        "recording":true, "seconds":report["seconds"],"lufs":report["loudness"],
-        "peak_dbtp":report["peak"],"bands":doc["spectrogram"]["bands"],"groups":report["groups"],
-        "diagnostics":doc["recording"]["faults"]
-    }});
-    let path = folder.join("listen.html");
-    page::write(
-        &path,
-        &name,
-        vec![page::track("mix", &doc)],
-        std::slice::from_ref(&row),
-    )
-    .map_err(|e| bad(e.to_string()))?;
-    if ui.json {
-        ui.print_json(&json!({"ok":true,"files":[row],"pages":[path]}));
-    } else {
-        for issue in row["metrics"]["diagnostics"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            if let Some(issue) = issue.as_str() {
-                println!("Note    {issue}");
-            }
-        }
-        println!("Listen  {}", path.display());
-    }
-    Ok(EXIT_OK)
-}
-
-fn fresh(game: &Path, name: &str) -> io::Result<PathBuf> {
+pub(super) fn fresh(game: &Path, name: &str) -> io::Result<PathBuf> {
     let root = game.join("target/audio");
     fs::create_dir_all(&root)?;
     let mut folder = root.join(name);

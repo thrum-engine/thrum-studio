@@ -48,7 +48,13 @@ fn html(data: &Value) -> String {
         .replace("__THRUM_AUDITION__", &safe)
 }
 
-pub(super) fn write(path: &Path, name: &str, tracks: Vec<Value>, rows: &[Value]) -> io::Result<()> {
+pub(super) fn write(
+    path: &Path,
+    name: &str,
+    tracks: Vec<Value>,
+    rows: &[Value],
+    comparison: Option<&Value>,
+) -> io::Result<()> {
     let faults: Vec<_> = rows
         .iter()
         .flat_map(|row| row["faults"].as_array().into_iter().flatten())
@@ -57,7 +63,7 @@ pub(super) fn write(path: &Path, name: &str, tracks: Vec<Value>, rows: &[Value])
     let data = json!({
         "name": name, "tracks": tracks, "faults": faults,
         "cues": metrics["cues"], "groups":metrics["groups"], "recording": metrics["recording"],
-        "diagnostics": metrics["diagnostics"]
+        "diagnostics": metrics["diagnostics"], "comparison":comparison
     });
     let markup = html(&data);
     let (start, end) = markup.split_once("<!-- audio -->").expect("audio slot");

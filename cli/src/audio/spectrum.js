@@ -41,7 +41,7 @@ const scope = (() => {
     const read = (t,h) => sec(t)+'  ·  ≈ '+hz(frequency(h))+'  ·  '+relative(level(t,h));
     const px = v => (100*v)+'%';
     data.tracks.forEach((t,i) => { add(picker,'option',label(t.stem)).value=i; });
-    picker.hidden = data.tracks.length===1;
+    picker.hidden = !!comparison || data.tracks.length===1;
     picker.onchange = () => select(Number(picker.value));
     function paint() {
         const w=bitmap.width=info.columns, h=bitmap.height=info.rows;
@@ -148,6 +148,7 @@ const scope = (() => {
             const event=plays[Number(events.value)];
             events.value='';
             chooseEvent(event);
+            grid.focus({preventScroll:true});
         };
     }
     function source(i) {

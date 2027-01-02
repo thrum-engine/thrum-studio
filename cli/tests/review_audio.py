@@ -1,6 +1,7 @@
 """Check the rendered soundscape template in muted, headless Chrome.
 
 Use a Python environment with Playwright, then pass the path to listen.html.
+Optionally pass the comparison page from the quiet-door exercise as a second path.
 No game runs here. All inputs are local files in the audition folder.
 """
 
@@ -91,6 +92,7 @@ def exercise(browser, path, embedded):
     assert len(events) == len(set(events)) == 5
     page.select_option("#events", "0")
     wait("!sound.paused && sound.currentTime>9.75")
+    assert read("document.activeElement===document.querySelector('#grid')")
     page.click("#play")
     page.click("#clear")
     page.select_option("#source", label="Full mix")
@@ -116,6 +118,7 @@ def exercise(browser, path, embedded):
     grid.focus()
     assert page.locator("#needle").is_visible()
     page.keyboard.press("Shift+ArrowRight")
+    assert read("getComputedStyle(document.querySelector('#grid')).zIndex==='auto'")
     page.keyboard.press("Space")
     wait("!sound.paused")
     if embedded:
@@ -149,6 +152,32 @@ def exercise(browser, path, embedded):
     page.close()
 
 
+def compare_door(browser, path):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.goto(path.as_uri())
+    first = page.locator(".cue").first
+    assert "cue:door" in first.inner_text() and "1% → 75%" in first.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    first.click()
+    page.keyboard.press("Space")
+    page.select_option("#events", label=next(
+        name for name in page.locator("#events option").all_text_contents() if "hinge" in name
+    ))
+    page.keyboard.press("b")
+    assert page.evaluate("chosen===1 && document.activeElement.id==='grid'")
+    page.click("#repeat")
+    page.click("#zoom")
+    bounds = page.locator("#bounds").inner_text()
+    for key in ("a", "b", "a", "b"):
+        page.keyboard.press(key)
+        page.wait_for_timeout(120)
+        assert page.evaluate("chosen") == int(key == "b")
+        assert page.evaluate("!pending && !sound.paused && sound.currentTime>4 && sound.currentTime<5.6")
+        assert page.locator("#bounds").inner_text() == bounds
+        assert page.locator("#zoom").is_disabled()
+    page.close()
+
+
 if __name__ == "__main__":
     page_path = Path(sys.argv[1]).resolve()
     verify_samples(page_path)
@@ -156,5 +185,8 @@ if __name__ == "__main__":
         chrome = playwright.chromium.launch(channel="chrome", headless=True, args=["--mute-audio"])
         for precise in (True, False):
             exercise(chrome, page_path, precise)
+        if len(sys.argv) > 2:
+            compare_door(chrome, Path(sys.argv[2]).resolve())
+            print("Door comparison passed.")
         chrome.close()
     print("All eight tracks match their WAVs. Embedded and local WAV playback passed.")

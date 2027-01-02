@@ -29,7 +29,7 @@
 #at-time.bottom {top:auto; bottom:8px}
 #span {background:rgba(147,255,225,.21); border-inline:2px solid #90ffdf; box-shadow:0 0 0 200vw #090e1e55; clip-path:inset(0 -110vw)}
 #surface {overflow:hidden}
-#grid:focus-visible {outline-offset:-3px}
+#grid:focus-visible {outline-offset:-3px; z-index:auto}
 #axis {position:relative; height:28px}
 #axis span {position:absolute; transform:translateX(-50%); top:6px; white-space:nowrap}
 #axis span:first-child {transform:none}

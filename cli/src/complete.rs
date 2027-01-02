@@ -351,6 +351,7 @@ fn compute_candidates(
             ("--json".into(), "Output structured JSON receipt".into()),
         ],
         "audio" => vec![
+            ("--compare".into(), "Switch between two matching recordings and measure changes".into()),
             ("--schema".into(), "Print the JSON Schema and examples for audio briefs".into()),
             ("--validate".into(), "Check a brief and count game runs without running anything".into()),
             ("--render".into(), "Run the game beside the brief to capture mixes and solos".into()),

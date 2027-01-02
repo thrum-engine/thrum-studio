@@ -158,11 +158,14 @@ pub fn print_subcommand_help(ui: &Ui, cmd: &str) -> bool {
         "audio" => {
             header(ui, "thrum audio", "Inspect recordings, game soundscapes and their spectrograms");
             println!("  thrum audio <clip.wav|clip.ogg|clip.standin.ron> [--json]");
+            println!("  thrum audio --compare <before.wav> <after.wav> [--json]");
             println!("  thrum audio <brief.json> [--validate|--render] [--json]");
             println!("  thrum audio --schema\n");
             println!("  --schema prints JSON Schema and examples for the brief.");
             println!("  --validate checks the brief and counts runs without opening clips or running a game.");
             println!("  A single file gets an offline player and spectrogram under target/audio.");
+            println!("  --compare lines up equal-length recordings from the start. Use A and B");
+            println!("  to switch at the same moment. JSON reports level and cue changes.");
             println!("  Paths are relative to the brief. Each capture comes from thrum listen.");
             println!("  With --render, auditions run the game beside the brief and save mixes");
             println!("  and solos in new folders under target/audio. Only run trusted games.");

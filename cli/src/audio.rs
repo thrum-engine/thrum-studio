@@ -1,5 +1,6 @@
 //! Run the engine listener against a project's source inventory and captured routes.
 mod page;
+mod recordings;
 mod render;
 mod samples;
 
@@ -363,6 +364,16 @@ fn is_recording(path: &Path) -> bool {
 
 pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Refusal> {
     let (name, mode) = match args {
+        [flag, before, after] if flag == "--compare" => {
+            let pair = [Path::new(before), Path::new(after)];
+            if !pair.iter().all(|p| is_recording(p)) {
+                return Err(Refusal::usage(
+                    "audio-file",
+                    "--compare takes two local WAV, Ogg Vorbis or .standin.ron recordings",
+                ));
+            }
+            return recordings::preview(&listener(ws)?, &pair, ui);
+        }
         [flag] if flag == "--schema" => {
             print!("{SCHEMA}");
             return Ok(EXIT_OK);
@@ -374,7 +385,7 @@ pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Ref
         [flag, name] if flag == "--validate" && !name.starts_with("--") => (name, Mode::Validate),
         _ => return Err(Refusal::usage(
             "audio-brief",
-            "use thrum audio <brief.json> [--validate|--render] [--json], thrum audio --schema or thrum audio <recording> [--json]",
+            "use thrum audio <brief.json> [--validate|--render], thrum audio --schema, thrum audio <recording> or thrum audio --compare <before> <after>. Add --json for measurements",
         )),
     };
     let path = Path::new(name);
@@ -385,8 +396,7 @@ pub fn execute(ws: &StudioWorkspace, ui: &Ui, args: &[String]) -> Result<u8, Ref
                 "--render and --validate take a brief. Omit them to inspect a recording",
             ));
         }
-        let engine = listener(ws)?;
-        return render::inspect_file(&engine, path, ui);
+        return recordings::preview(&listener(ws)?, &[path], ui);
     }
     let bad =
         |message: String| Refusal::usage("audio-brief", format!("{}: {message}", path.display()));
