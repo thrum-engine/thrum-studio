@@ -23,7 +23,7 @@ complete agent, skill, viewer, and submodule guide.
 ```text
 thrum-studio/
 ├── engine/         (submodule → thrum-engine/thrum)                Rust 2D/3D engine, public SDK, CLI & MCP
-├── world-builder/  (submodule → thrum-engine/thrum-world-builder)  Landscapes, buildings, characters & 13 skills
+├── world-builder/  (submodule → thrum-engine/thrum-world-builder)  Landscapes, buildings, characters & skills
 ├── assets/         (submodule → thrum-engine/thrum-assets)         13 verified drop-in MIT kits (Git LFS)
 └── projects/       (gitignored — mounted on demand)                Showcases (`./ws checkout showcases`) & games
 ```
@@ -57,7 +57,7 @@ What `./ws setup` does:
 2. Safely attaches `engine/`, `world-builder/`, and `assets/` to branch `main` at their pinned `HEAD` commits (failing
    loudly rather than force-resetting if local `main` diverged or dirty edits block checkout).
 3. Sets `git config core.hooksPath .githooks` to activate detached-HEAD and submodule pointer-bump guardrails.
-4. Syncs all 15 project-local skill symlinks into `.agents/skills/` and `.claude/skills/`.
+4. Syncs all project-local skill symlinks into `.agents/skills/` and `.claude/skills/`.
 5. Creates the gitignored `projects/` directory and builds `thrum-cli` into gitignored `engine/target/debug/thrum` if
    `thrum` is not already installed (skip compilation with `./ws setup --no-build`).
 
@@ -162,8 +162,8 @@ Open **Claude Code**, **Codex**, or **Antigravity** directly in `thrum-studio/` 
 `~/.codex/`, `~/.gemini/`, or `~/.thrum/`:
 
 - **Instructions:** [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md) (`@AGENTS.md`).
-- **15 Project-local skills:** `.agents/skills/` and `.claude/skills/` symlink 2 engine skills from
-  `engine/.agents/skills/` and 13 authoring/review skills from `world-builder/skills/`. Refresh anytime with
+- **Project-local skills:** `.agents/skills/` and `.claude/skills/` symlink engine skills from
+  `engine/.agents/skills/` and authoring and inspection skills from `world-builder/skills/`. Refresh anytime with
   `./ws sync-skills`.
 - **Project-local MCP (`thrum mcp`):** [`.mcp.json`](.mcp.json), [`.claude/settings.json`](.claude/settings.json), and
   [`.codex/config.toml`](.codex/config.toml) configure the `thrum` MCP server via `./ws mcp`, which locates the real

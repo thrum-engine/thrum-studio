@@ -63,11 +63,11 @@ work:
 
 | Command | What it does |
 | --- | --- |
-| `./ws setup [--no-build]` | Runs `git submodule update --init --recursive`, pulls any unmaterialized LFS files in `assets/` and `world-builder/`, safely attaches all 3 submodules to `main` at pinned `HEAD` (never `-B`), activates `core.hooksPath .githooks`, syncs all 13 skills, creates `projects/`, and builds `thrum-cli` into gitignored `engine/target/debug/thrum` if missing. |
+| `./ws setup [--no-build]` | Runs `git submodule update --init --recursive`, pulls any unmaterialized LFS files in `assets/` and `world-builder/`, safely attaches all 3 submodules to `main` at pinned `HEAD` (never `-B`), activates `core.hooksPath .githooks`, syncs all skills, creates `projects/`, and builds `thrum-cli` into gitignored `engine/target/debug/thrum` if missing. |
 | `./ws status` | Inspects `thrum-studio` root, each submodule directly (`git -C <submod> status --porcelain`, despite `ignore = dirty`), `projects/*`, skill symlinks, `.githooks`, and warns if `.git/thrum-projects/` exists. |
 | `./ws pin [submod...]` | Verifies target submodule(s) are on `main`, clean (unless `--allow-dirty`), and pushed to `origin/main` (unless `--allow-unpushed`), stages the gitlink, and prints `THRUM_WS_PIN=1 git commit ...` (or commits with `--commit -m "..."`). |
 | `./ws checkout showcases` | Clones `thrum-engine/thrum-showcases` onto `main` inside gitignored `projects/showcases/` (or inspects an existing checkout). |
-| `./ws sync-skills` | Rebuilds relative symlinks in `.agents/skills/` and `.claude/skills/` from `engine/.agents/skills/` (2) and `world-builder/skills/` (13). |
+| `./ws sync-skills` | Rebuilds relative symlinks in `.agents/skills/` and `.claude/skills/` from `engine/.agents/skills/` and `world-builder/skills/`. |
 | `./ws env` | Prints shell exports for `THRUM_ASSETS`, `THRUM_GAMES`, and `PATH` (when `thrum` is built in `engine/target/`). |
 | `./ws mcp` | Resolves the real `thrum` binary (`$THRUM_BIN` -> `PATH` -> `engine/target/{release,debug}/thrum` -> `~/.thrum/programs/bin/thrum`) and immediately `os.execv`s `[thrum_bin, "mcp"]` with stdio untouched. |
 
@@ -88,12 +88,8 @@ work:
 All host configuration in `thrum-studio` is strictly **project-local** — never modify `~/.claude/`, `~/.codex/`,
 `~/.gemini/`, or run global `install.py` scripts from here:
 
-- **Skills (15 total):**
-  - `.agents/skills/` holds 15 relative symlinks: 2 from `engine/.agents/skills/` (`repo-structure`,
-    `thrum-engineering`) and 13 from `world-builder/skills/` (`build-asset-family`, `build-game-world`,
-    `minimax-h3-image`, `review-game-asset`, `thrum-building-build`, `thrum-building-review`, `thrum-face-review`,
-    `thrum-hair-review`, `thrum-likeness-pass`, `thrum-motion-inspection`, `thrum-sculpt-build`, `thrum-surface-review`,
-    `thrum-visual-inspection`).
+- **Skills:**
+  - `.agents/skills/` holds relative symlinks to the skills in `engine/.agents/skills/` and `world-builder/skills/`.
   - `.claude/skills/` mirrors `.agents/skills/` with relative symlinks (`../../.agents/skills/<name>`).
 - **MCP (`thrum mcp`):**
   - [`.mcp.json`](.mcp.json) configures `"thrum"` via `{"command": "./ws", "args": ["mcp"]}`.
